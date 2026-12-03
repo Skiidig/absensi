@@ -1,0 +1,57 @@
+:root {
+  /* Surfaces & Backgrounds */
+  --bg-canvas: #eef1f5;
+  --bg-shell: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-hover: #f8fafc;
+
+  /* Typography */
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --text-primary: #18202c;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  /* Borders & Dividers */
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
+
+  /* Brand & Accents */
+  --accent-blue: #2563eb;
+  --accent-blue-hover: #1d4ed8;
+  --accent-blue-soft: #eff6ff;
+  --accent-blue-border: #bfdbfe;
+
+  /* Semantic Status */
+  --status-present-bg: #ecfdf5;
+  --status-present-text: #047857;
+  --status-present-border: #a7f3d0;
+
+  --status-pending-bg: #fffbeb;
+  --status-pending-text: #b45309;
+  --status-pending-border: #fde68a;
+
+  --status-leave-bg: #eff6ff;
+  --status-leave-text: #1d4ed8;
+  --status-leave-border: #bfdbfe;
+
+  --status-sick-bg: #fef2f2;
+  --status-sick-text: #b91c1c;
+  --status-sick-border: #fecaca;
+
+  --status-off-bg: #f1f5f9;
+  --status-off-text: #475569;
+  --status-off-border: #cbd5e1;
+
+  /* Shadows & Radii */
+  --shadow-shell: 0 20px 50px rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.04);
+  --shadow-modal: 0 24px 64px rgba(15, 23, 42, 0.18);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+}

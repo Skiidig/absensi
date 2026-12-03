@@ -1,0 +1,326 @@
+import {
+  INITIAL_ATTENDANCE_RECORDS,
+  INITIAL_EMPLOYEES,
+  INITIAL_LEAVE_REQUESTS,
+  INITIAL_ONBOARDING_TASKS,
+} from '../data/mockData.js';
+
+const STORAGE_KEYS = {
+  employees: 'gsu_absensi_employees_v1',
+  attendance: 'gsu_absensi_records_v1',
+  requests: 'gsu_absensi_leave_requests_v1',
+  onboarding: 'gsu_absensi_onboarding_v1',
+};
+
+function readStorageArray(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorageArray(key, data) {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // Abaikan error kuota penyimpanan lokal browser
+  }
+}
+
+export function loadEmployees() {
+  return readStorageArray(STORAGE_KEYS.employees, INITIAL_EMPLOYEES);
+}
+
+export function saveEmployees(employees) {
+  writeStorageArray(STORAGE_KEYS.employees, employees);
+}
+
+export function loadAttendanceRecords() {
+  return readStorageArray(STORAGE_KEYS.attendance, INITIAL_ATTENDANCE_RECORDS);
+}
+
+export function saveAttendanceRecords(records) {
+  writeStorageArray(STORAGE_KEYS.attendance, records);
+}
+
+export function loadLeaveRequests() {
+  return readStorageArray(STORAGE_KEYS.requests, INITIAL_LEAVE_REQUESTS);
+}
+
+export function saveLeaveRequests(requests) {
+  writeStorageArray(STORAGE_KEYS.requests, requests);
+}
+
+export function loadOnboardingTasks() {
+  return readStorageArray(STORAGE_KEYS.onboarding, INITIAL_ONBOARDING_TASKS);
+}
+
+export function saveOnboardingTasks(tasks) {
+  writeStorageArray(STORAGE_KEYS.onboarding, tasks);
+}
+
+export function parseIsoDate(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function formatIsoDate(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getTodayIso() {
+  return formatIsoDate(new Date());
+}
+
+export function formatShortDateId(dateStr) {
+  const dateObj = parseIsoDate(dateStr);
+  return dateObj.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+export function formatFullDateId(dateStr) {
+  const dateObj = parseIsoDate(dateStr);
+  return dateObj.toLocaleDateString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+export function getDateRange(startDateStr, countDays) {
+  const start = parseIsoDate(startDateStr);
+  const days = [];
+  for (let i = 0; i < countDays; i += 1) {
+    const next = new Date(start);
+    next.setDate(start.getDate() + i);
+    days.push({
+      iso: formatIsoDate(next),
+      dayNum: next.getDate(),
+      weekdayShort: next.toLocaleDateString('id-ID', { weekday: 'short' }),
+      weekdayIndex: next.getDay(),
+    });
+  }
+  return days;
+}
+
+export function countDurationDays(startDateStr, endDateStr) {
+  const start = parseIsoDate(startDateStr);
+  const end = parseIsoDate(endDateStr);
+  const diff = Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
+  return Math.max(1, diff);
+}
+
+export function isTimeBeforeOrEqual(timeA, timeB) {
+  if (!timeA || !timeB) return false;
+  return timeA <= timeB;
+}
+
+export function getInitials(name) {
+  const parts = String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'KR';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+/**
+ * Determine an employee's attendance/leave status for a given date and inspection time.
+ */
+export function getEmployeeDayStatus(
+  employee,
+  dateIso,
+  requests,
+  attendanceRecords = [],
+  checkTime = '09:00',
+  todayIso = getTodayIso()
+) {
+  const dateObj = parseIsoDate(dateIso);
+  const weekday = dateObj.getDay();
+
+  const record = attendanceRecords.find(
+    (item) => item.employeeId === employee.id && item.date === dateIso
+  );
+
+  if (record) {
+    if (record.status === 'Hadir') {
+      if (dateIso === todayIso && record.time && !isTimeBeforeOrEqual(record.time, checkTime)) {
+        return {
+          code: 'not-yet',
+          label: 'Belum Absen',
+          detail: `s.d. ${checkTime}`,
+        };
+      }
+      return {
+        code: 'present',
+        label: 'Hadir',
+        detail: record.time || 'Dicatat',
+      };
+    }
+
+    if (record.status === 'Terlambat') {
+      if (dateIso === todayIso && record.time && !isTimeBeforeOrEqual(record.time, checkTime)) {
+        return {
+          code: 'not-yet',
+          label: 'Belum Absen',
+          detail: `s.d. ${checkTime}`,
+        };
+      }
+      return {
+        code: 'pending',
+        label: 'Terlambat',
+        detail: record.time || 'Dicatat',
+      };
+    }
+
+    if (record.status === 'Sakit') {
+      return {
+        code: 'sick',
+        label: 'Sakit',
+        detail: record.time || 'Dicatat',
+      };
+    }
+
+    if (record.status === 'Izin' || record.status === 'Cuti') {
+      return {
+        code: 'leave',
+        label: record.status,
+        detail: record.time || 'Dicatat',
+      };
+    }
+
+    if (record.status === 'Tidak Hadir') {
+      return {
+        code: 'sick',
+        label: 'Tidak Hadir',
+        detail: 'Dicatat',
+      };
+    }
+  }
+
+  // Check active approved or pending leave/sick request covering dateIso
+  const matchingRequests = requests.filter(
+    (req) =>
+      req.employeeId === employee.id &&
+      req.status !== 'Ditolak' &&
+      dateIso >= req.startDate &&
+      dateIso <= req.endDate
+  );
+
+  const approvedReq = matchingRequests.find((req) => req.status === 'Disetujui');
+  if (approvedReq) {
+    return {
+      code: approvedReq.type === 'Izin Sakit' ? 'sick' : 'leave',
+      label: approvedReq.type === 'Izin Sakit' ? 'Sakit' : 'Cuti',
+      detail: 'Disetujui',
+    };
+  }
+
+  const pendingReq = matchingRequests.find((req) => req.status === 'Menunggu');
+  if (pendingReq) {
+    return {
+      code: 'pending',
+      label: pendingReq.type === 'Izin Sakit' ? 'Izin Sakit' : 'Cuti',
+      detail: 'Menunggu',
+    };
+  }
+
+  // Weekly OFF day
+  const offWeekdays = Array.isArray(employee.offWeekdays) ? employee.offWeekdays : [];
+  if (offWeekdays.includes(weekday)) {
+    return {
+      code: 'off',
+      label: 'OFF',
+      detail: 'Libur',
+    };
+  }
+
+  if (dateIso === todayIso) {
+    return {
+      code: 'not-yet',
+      label: 'Belum Absen',
+      detail: `s.d. ${checkTime}`,
+    };
+  }
+
+  if (dateIso < todayIso) {
+    return {
+      code: 'not-yet',
+      label: 'Belum Dicatat',
+      detail: '-',
+    };
+  }
+
+  return {
+    code: 'not-yet',
+    label: 'Terjadwal',
+    detail: 'Hari kerja',
+  };
+}
+
+export function getMonthlySummary(
+  employee,
+  year,
+  monthIndex,
+  requests,
+  attendanceRecords = [],
+  todayIso = getTodayIso()
+) {
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  let presentDays = 0;
+  let offDays = 0;
+  let approvedLeaveDays = 0;
+  const calendarDays = [];
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const dateObj = new Date(year, monthIndex, day);
+    const iso = formatIsoDate(dateObj);
+    const status = getEmployeeDayStatus(
+      employee,
+      iso,
+      requests,
+      attendanceRecords,
+      '23:59',
+      todayIso
+    );
+
+    if (status.code === 'present' || status.label === 'Terlambat') presentDays += 1;
+    if (status.code === 'off') offDays += 1;
+    if (
+      status.code === 'leave' &&
+      iso.startsWith(`${year}-${String(monthIndex + 1).padStart(2, '0')}`)
+    ) {
+      approvedLeaveDays += 1;
+    }
+
+    calendarDays.push({
+      day,
+      iso,
+      weekday: dateObj.getDay(),
+      status,
+    });
+  }
+
+  const leaveQuota = Number(employee.leaveQuota) || 0;
+  const usedLeave = Number(employee.usedLeave) || 0;
+  const remainingLeave = Math.max(0, leaveQuota - usedLeave);
+
+  return {
+    presentDays,
+    offDays,
+    remainingLeave,
+    approvedLeaveDays,
+    calendarDays,
+  };
+}

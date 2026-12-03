@@ -1,0 +1,292 @@
+import { useState } from 'react';
+import StatusBadge from '../../components/common/StatusBadge.jsx';
+import { PlusIcon, SearchIcon } from '../../components/common/Icons.jsx';
+import { getEmployeeDayStatus, getTodayIso } from '../../services/attendanceService.js';
+import AttendanceRecordModal from '../dashboard/AttendanceRecordModal.jsx';
+import EmployeeFormModal from './EmployeeFormModal.jsx';
+import EmployeeProfile from './EmployeeProfile.jsx';
+import LeaveRequestModal from './LeaveRequestModal.jsx';
+
+export default function EmployeePage({
+  employees,
+  attendanceRecords,
+  requests,
+  onSaveEmployee,
+  onSaveAttendance,
+  onSubmitRequest,
+}) {
+  const todayIso = getTodayIso();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [divisionFilter, setDivisionFilter] = useState('Semua');
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
+  const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+  const [modalEmployeeId, setModalEmployeeId] = useState('');
+  const [isEmployeeFormOpen, setIsEmployeeFormOpen] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState(null);
+  const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
+  const [attendanceEmployeeId, setAttendanceEmployeeId] = useState('');
+
+  const divisions = ['Semua', ...new Set(employees.map((e) => e.division))];
+
+  const filteredEmployees = employees.filter((emp) => {
+    const matchesDivision = divisionFilter === 'Semua' || emp.division === divisionFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      emp.name.toLowerCase().includes(q) ||
+      emp.role.toLowerCase().includes(q) ||
+      emp.division.toLowerCase().includes(q) ||
+      (emp.email || '').toLowerCase().includes(q);
+    return matchesDivision && matchesQuery;
+  });
+
+  const selectedEmployee = employees.find((emp) => emp.id === selectedEmployeeId) || null;
+
+  const openLeaveModal = (empId = employees[0]?.id || '') => {
+    setModalEmployeeId(empId);
+    setIsLeaveModalOpen(true);
+  };
+
+  const openAddEmployeeModal = () => {
+    setEditingEmployee(null);
+    setIsEmployeeFormOpen(true);
+  };
+
+  const openEditEmployeeModal = (emp) => {
+    setEditingEmployee(emp);
+    setIsEmployeeFormOpen(true);
+  };
+
+  const openAttendanceModal = (empId = employees[0]?.id || '') => {
+    setAttendanceEmployeeId(empId);
+    setIsAttendanceModalOpen(true);
+  };
+
+  const handleLeaveSubmit = (payload) => {
+    onSubmitRequest(payload);
+    setIsLeaveModalOpen(false);
+  };
+
+  const handleEmployeeSave = (employeeData) => {
+    onSaveEmployee(employeeData);
+    setIsEmployeeFormOpen(false);
+    setEditingEmployee(null);
+  };
+
+  return (
+    <>
+      {selectedEmployee ? (
+        <EmployeeProfile
+          employee={selectedEmployee}
+          attendanceRecords={attendanceRecords}
+          requests={requests}
+          onBack={() => setSelectedEmployeeId(null)}
+          onEditProfile={() => openEditEmployeeModal(selectedEmployee)}
+          onOpenAttendanceModal={(empId) => openAttendanceModal(empId)}
+          onOpenRequestModal={(empId) => openLeaveModal(empId)}
+        />
+      ) : (
+        <>
+          <div className="page-header">
+            <div>
+              <h1>Karyawan</h1>
+              <p>Direktori karyawan, jadwal kerja mingguan, dan rincian kehadiran (tersimpan lokal)</p>
+            </div>
+            <div className="page-header-actions">
+              <button type="button" className="btn" onClick={openAddEmployeeModal}>
+                <PlusIcon />
+                <span>Tambah Karyawan</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => openLeaveModal(employees[0]?.id || '')}
+              >
+                <PlusIcon />
+                <span>Ajukan Cuti</span>
+              </button>
+            </div>
+          </div>
+
+          <section className="panel" aria-label="Daftar karyawan">
+            <div className="filter-bar">
+              <div className="search-box">
+                <SearchIcon />
+                <input
+                  type="search"
+                  aria-label="Cari karyawan"
+                  placeholder="Cari nama, jabatan, divisi, atau email..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+
+              <div className="toolbar-controls">
+                <label htmlFor="division-filter" style={{ fontSize: '13px', fontWeight: 600 }}>
+                  Divisi:
+                </label>
+                <select
+                  id="division-filter"
+                  className="select-control"
+                  value={divisionFilter}
+                  onChange={(e) => setDivisionFilter(e.target.value)}
+                >
+                  {divisions.map((div) => (
+                    <option key={div} value={div}>
+                      {div}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Karyawan &amp; Divisi</th>
+                    <th>Kontak</th>
+                    <th>Jadwal Kerja</th>
+                    <th>Sisa Cuti</th>
+                    <th>Status Hari Ini (09:00)</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {employees.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="empty-state">
+                        Belum ada karyawan. Klik <strong>Tambah Karyawan</strong> untuk menambahkan
+                        data karyawan pertama.
+                      </td>
+                    </tr>
+                  ) : filteredEmployees.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="empty-state">
+                        Tidak ada karyawan yang sesuai dengan pencarian atau filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredEmployees.map((emp) => {
+                      const todayStatus = getEmployeeDayStatus(
+                        emp,
+                        todayIso,
+                        requests,
+                        attendanceRecords,
+                        '09:00',
+                        todayIso
+                      );
+                      const leaveQuota = Number(emp.leaveQuota) || 0;
+                      const usedLeave = Number(emp.usedLeave) || 0;
+                      const remainingLeave = Math.max(0, leaveQuota - usedLeave);
+
+                      return (
+                        <tr
+                          key={emp.id}
+                          className="clickable-row"
+                          onClick={() => setSelectedEmployeeId(emp.id)}
+                        >
+                          <td>
+                            <div className="emp-cell">
+                              <div className="avatar-circle" aria-hidden="true">
+                                {emp.initials}
+                              </div>
+                              <div>
+                                <strong>{emp.name}</strong>
+                                <span>
+                                  {emp.role} · {emp.division}
+                                </span>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <div>{emp.email || '-'}</div>
+                            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                              {emp.phone || '-'}
+                            </div>
+                          </td>
+                          <td>{emp.workSchedule}</td>
+                          <td>
+                            <strong>{remainingLeave} hari</strong>
+                            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                              dari {leaveQuota} hari
+                            </div>
+                          </td>
+                          <td>
+                            <StatusBadge status={todayStatus.label} />
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '6px' }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedEmployeeId(emp.id);
+                                }}
+                              >
+                                Lihat Profil
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditEmployeeModal(emp);
+                                }}
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+
+      {isEmployeeFormOpen && (
+        <EmployeeFormModal
+          key={editingEmployee?.id || 'new-employee'}
+          isOpen={isEmployeeFormOpen}
+          onClose={() => {
+            setIsEmployeeFormOpen(false);
+            setEditingEmployee(null);
+          }}
+          employee={editingEmployee}
+          onSaveEmployee={handleEmployeeSave}
+        />
+      )}
+
+      {isAttendanceModalOpen && (
+        <AttendanceRecordModal
+          key={attendanceEmployeeId || 'attendance'}
+          isOpen={isAttendanceModalOpen}
+          onClose={() => setIsAttendanceModalOpen(false)}
+          employees={employees}
+          defaultEmployeeId={attendanceEmployeeId}
+          onSaveAttendance={(record) => {
+            onSaveAttendance(record);
+            setIsAttendanceModalOpen(false);
+          }}
+        />
+      )}
+
+      {isLeaveModalOpen && (
+        <LeaveRequestModal
+          key={modalEmployeeId || 'leave-request'}
+          isOpen={isLeaveModalOpen}
+          onClose={() => setIsLeaveModalOpen(false)}
+          employees={employees}
+          defaultEmployeeId={modalEmployeeId}
+          onSubmitRequest={handleLeaveSubmit}
+        />
+      )}
+    </>
+  );
+}

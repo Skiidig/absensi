@@ -1,0 +1,54 @@
+import StatusBadge from '../../components/common/StatusBadge.jsx';
+import { CalendarIcon } from '../../components/common/Icons.jsx';
+import { countDurationDays, formatShortDateId } from '../../services/attendanceService.js';
+
+export default function FutureEvents({ requests, onOpenApprovals }) {
+  const sortedRequests = [...requests].sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+  return (
+    <section className="panel" aria-label="Future Events">
+      <div className="panel-header">
+        <div>
+          <h2>Future Events</h2>
+          <p>Jadwal dan pengajuan cuti maupun izin sakit karyawan</p>
+        </div>
+        <button type="button" className="btn btn-sm" onClick={onOpenApprovals}>
+          Lihat Persetujuan HR
+        </button>
+      </div>
+
+      {sortedRequests.length === 0 ? (
+        <div className="empty-state">Belum ada pengajuan atau jadwal cuti tercatat.</div>
+      ) : (
+        <div className="event-list">
+          {sortedRequests.slice(0, 6).map((item) => {
+            const daysCount = countDurationDays(item.startDate, item.endDate);
+            const dateLabel =
+              item.startDate === item.endDate
+                ? formatShortDateId(item.startDate)
+                : `${formatShortDateId(item.startDate)} – ${formatShortDateId(item.endDate)}`;
+
+            return (
+              <div key={item.id} className="event-item">
+                <div className="event-item-main">
+                  <div className="kpi-icon" aria-hidden="true">
+                    <CalendarIcon />
+                  </div>
+                  <div className="event-item-info">
+                    <strong>
+                      {item.employeeName} · {item.type}
+                    </strong>
+                    <span>
+                      {dateLabel} ({daysCount} hari) · {item.division}
+                    </span>
+                  </div>
+                </div>
+                <StatusBadge status={item.status} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
