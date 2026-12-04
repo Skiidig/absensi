@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
-import { SearchIcon } from '../../components/common/Icons.jsx';
+import { PlusIcon, SearchIcon } from '../../components/common/Icons.jsx';
 import { countDurationDays, formatShortDateId } from '../../services/attendanceService.js';
+import EmployeeFormModal from '../employees/EmployeeFormModal.jsx';
 import ApprovalDetailModal from './ApprovalDetailModal.jsx';
 
 const TABS = ['Menunggu', 'Disetujui', 'Ditolak'];
 
-export default function ApprovalsPage({ requests, onDecision }) {
+export default function ApprovalsPage({ requests, onDecision, onSaveEmployee }) {
   const [activeTab, setActiveTab] = useState('Menunggu');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRequestId, setSelectedRequestId] = useState(null);
+  const [isEmployeeFormOpen, setIsEmployeeFormOpen] = useState(false);
 
   const counts = TABS.reduce((acc, tab) => {
     acc[tab] = requests.filter((r) => r.status === tab).length;
@@ -34,12 +36,27 @@ export default function ApprovalsPage({ requests, onDecision }) {
     setSelectedRequestId(null);
   };
 
+  const handleEmployeeSave = (employeeData) => {
+    onSaveEmployee(employeeData);
+    setIsEmployeeFormOpen(false);
+  };
+
   return (
     <>
       <div className="page-header">
         <div>
           <h1>Persetujuan HR</h1>
           <p>Tinjau pengajuan cuti dan izin sakit karyawan (penyimpanan lokal browser)</p>
+        </div>
+        <div className="page-header-actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setIsEmployeeFormOpen(true)}
+          >
+            <PlusIcon />
+            <span>Tambah Karyawan</span>
+          </button>
         </div>
       </div>
 
@@ -138,6 +155,16 @@ export default function ApprovalsPage({ requests, onDecision }) {
           </table>
         </div>
       </section>
+
+      {isEmployeeFormOpen && (
+        <EmployeeFormModal
+          key="new-employee-approvals"
+          isOpen={isEmployeeFormOpen}
+          onClose={() => setIsEmployeeFormOpen(false)}
+          employee={null}
+          onSaveEmployee={handleEmployeeSave}
+        />
+      )}
 
       {selectedRequest && (
         <ApprovalDetailModal

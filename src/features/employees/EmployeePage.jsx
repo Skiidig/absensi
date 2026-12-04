@@ -47,11 +47,6 @@ export default function EmployeePage({
     setIsLeaveModalOpen(true);
   };
 
-  const openAddEmployeeModal = () => {
-    setEditingEmployee(null);
-    setIsEmployeeFormOpen(true);
-  };
-
   const openEditEmployeeModal = (emp) => {
     setEditingEmployee(emp);
     setIsEmployeeFormOpen(true);
@@ -93,10 +88,6 @@ export default function EmployeePage({
               <p>Direktori karyawan, jadwal kerja mingguan, dan rincian kehadiran (tersimpan lokal)</p>
             </div>
             <div className="page-header-actions">
-              <button type="button" className="btn" onClick={openAddEmployeeModal}>
-                <PlusIcon />
-                <span>Tambah Karyawan</span>
-              </button>
               <button
                 type="button"
                 className="btn btn-primary"

@@ -3,6 +3,7 @@ import {
   formatFullDateId,
   formatIsoDate,
   getEmployeeDayStatus,
+  getRecapPeriodStartIso,
   getTodayIso,
   parseIsoDate,
 } from '../../services/attendanceService.js';
@@ -16,37 +17,30 @@ import {
 import AttendanceMatrix from './AttendanceMatrix.jsx';
 import AttendanceRecordModal from './AttendanceRecordModal.jsx';
 import FutureEvents from './FutureEvents.jsx';
-import PeopleGuide from './PeopleGuide.jsx';
-
-function getInitialMatrixStartDate(todayIso) {
-  const dateObj = parseIsoDate(todayIso);
-  dateObj.setDate(dateObj.getDate() - 2);
-  return formatIsoDate(dateObj);
-}
 
 export default function DashboardPage({
   employees,
   attendanceRecords,
   requests,
-  onboardingTasks,
-  onToggleOnboardingTask,
-  onAddOnboardingTask,
   onSaveAttendance,
   onNavigate,
 }) {
   const todayIso = getTodayIso();
-  const [startDate, setStartDate] = useState(() => getInitialMatrixStartDate(todayIso));
-  const [checkTime, setCheckTime] = useState('09:00');
+  const [periodStartDate, setPeriodStartDate] = useState(() =>
+    getRecapPeriodStartIso(todayIso)
+  );
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
+  const checkTime = '09:00';
 
-  const handleShiftStartDate = (deltaDays) => {
-    const current = parseIsoDate(startDate);
-    current.setDate(current.getDate() + deltaDays);
-    setStartDate(formatIsoDate(current));
+  const handleShiftPeriod = (deltaMonths) => {
+    const current = parseIsoDate(periodStartDate);
+    setPeriodStartDate(
+      formatIsoDate(new Date(current.getFullYear(), current.getMonth() + deltaMonths, 28))
+    );
   };
 
-  const handleResetToday = () => {
-    setStartDate(getInitialMatrixStartDate(todayIso));
+  const handleResetPeriod = () => {
+    setPeriodStartDate(getRecapPeriodStartIso(todayIso));
   };
 
   const stats = employees.reduce(
@@ -117,7 +111,7 @@ export default function DashboardPage({
           <div>
             <div className="kpi-label">Belum Absen (s.d. {checkTime})</div>
             <div className="kpi-value">{stats.notYet}</div>
-            <div className="kpi-note">Ubah waktu pantau di bawah</div>
+            <div className="kpi-note">Belum tercatat hari ini</div>
           </div>
           <div className="kpi-icon" aria-hidden="true">
             <ClockIcon />
@@ -152,21 +146,13 @@ export default function DashboardPage({
         attendanceRecords={attendanceRecords}
         requests={requests}
         todayIso={todayIso}
-        startDate={startDate}
-        onShiftStartDate={handleShiftStartDate}
-        onResetToday={handleResetToday}
+        periodStartDate={periodStartDate}
+        onShiftPeriod={handleShiftPeriod}
+        onResetPeriod={handleResetPeriod}
         checkTime={checkTime}
-        onCheckTimeChange={setCheckTime}
       />
 
-      <div className="dashboard-bottom-grid">
-        <FutureEvents requests={requests} onOpenApprovals={() => onNavigate('approvals')} />
-        <PeopleGuide
-          tasks={onboardingTasks}
-          onToggleTask={onToggleOnboardingTask}
-          onAddTask={onAddOnboardingTask}
-        />
-      </div>
+      <FutureEvents requests={requests} onOpenApprovals={() => onNavigate('approvals')} />
 
       {isAttendanceModalOpen && (
         <AttendanceRecordModal

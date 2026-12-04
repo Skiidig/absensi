@@ -113,6 +113,24 @@ export function getDateRange(startDateStr, countDays) {
   return days;
 }
 
+/**
+ * The recap period runs from the 28th of a month through the 27th of the next month.
+ * Returns the start date (the 28th) of the period containing the reference date.
+ */
+export function getRecapPeriodStartIso(referenceIso = getTodayIso()) {
+  const reference = parseIsoDate(referenceIso);
+  const startMonth = reference.getDate() >= 28 ? reference.getMonth() : reference.getMonth() - 1;
+  return formatIsoDate(new Date(reference.getFullYear(), startMonth, 28));
+}
+
+export function getRecapPeriodDays(referenceIso = getTodayIso()) {
+  const startIso = getRecapPeriodStartIso(referenceIso);
+  const start = parseIsoDate(startIso);
+  const end = new Date(start.getFullYear(), start.getMonth() + 1, 27);
+  const dayCount = Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
+  return getDateRange(startIso, dayCount);
+}
+
 export function countDurationDays(startDateStr, endDateStr) {
   const start = parseIsoDate(startDateStr);
   const end = parseIsoDate(endDateStr);

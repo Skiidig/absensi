@@ -37,12 +37,6 @@ export default function Sidebar({ activePage, onNavigate, pendingCount }) {
         })}
       </nav>
       <div className="sidebar-spacer" />
-      <span
-        className="sidebar-demo-tag"
-        title="Penyimpanan lokal browser (belum tersinkron ke pengguna/perangkat lain)"
-      >
-        Lokal
-      </span>
     </aside>
   );
 }

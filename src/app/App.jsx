@@ -135,33 +135,36 @@ export default function App() {
 
   return (
     <AppShell activePage={activePage} onNavigate={setActivePage} pendingCount={pendingCount}>
-      {activePage === 'dashboard' && (
-        <DashboardPage
-          employees={employees}
-          attendanceRecords={attendanceRecords}
-          requests={requests}
-          onboardingTasks={onboardingTasks}
-          onToggleOnboardingTask={handleToggleOnboardingTask}
-          onAddOnboardingTask={handleAddOnboardingTask}
-          onSaveAttendance={handleSaveAttendance}
-          onNavigate={setActivePage}
-        />
-      )}
+      <div className="page-transition" key={activePage}>
+        {activePage === 'dashboard' && (
+          <DashboardPage
+            employees={employees}
+            attendanceRecords={attendanceRecords}
+            requests={requests}
+            onSaveAttendance={handleSaveAttendance}
+            onNavigate={setActivePage}
+          />
+        )}
 
-      {activePage === 'employees' && (
-        <EmployeePage
-          employees={employees}
-          attendanceRecords={attendanceRecords}
-          requests={requests}
-          onSaveEmployee={handleSaveEmployee}
-          onSaveAttendance={handleSaveAttendance}
-          onSubmitRequest={handleCreateLeaveRequest}
-        />
-      )}
+        {activePage === 'employees' && (
+          <EmployeePage
+            employees={employees}
+            attendanceRecords={attendanceRecords}
+            requests={requests}
+            onSaveEmployee={handleSaveEmployee}
+            onSaveAttendance={handleSaveAttendance}
+            onSubmitRequest={handleCreateLeaveRequest}
+          />
+        )}
 
-      {activePage === 'approvals' && (
-        <ApprovalsPage requests={requests} onDecision={handleApprovalDecision} />
-      )}
+        {activePage === 'approvals' && (
+          <ApprovalsPage
+            requests={requests}
+            onDecision={handleApprovalDecision}
+            onSaveEmployee={handleSaveEmployee}
+          />
+        )}
+      </div>
 
       {toastMessage && (
         <div className="toast" role="status" aria-live="polite">
