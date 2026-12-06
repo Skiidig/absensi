@@ -18,10 +18,10 @@
   --border-strong: rgba(15, 23, 42, 0.14);
 
   /* Brand & Accents */
-  --accent-blue: #2563eb;
-  --accent-blue-hover: #1d4ed8;
-  --accent-blue-soft: #eff6ff;
-  --accent-blue-border: #bfdbfe;
+  --accent-brick: #763936;
+  --accent-brick-hover: #5f2c2a;
+  --accent-brick-soft: #f8eeea;
+  --accent-brick-border: #e2c8c0;
 
   /* Semantic Status */
   --status-present-bg: #ecfdf5;
@@ -32,9 +32,9 @@
   --status-pending-text: #b45309;
   --status-pending-border: #fde68a;
 
-  --status-leave-bg: #eff6ff;
-  --status-leave-text: #1d4ed8;
-  --status-leave-border: #bfdbfe;
+  --status-leave-bg: #f8eeea;
+  --status-leave-text: #763936;
+  --status-leave-border: #e2c8c0;
 
   --status-sick-bg: #fef2f2;
   --status-sick-text: #b91c1c;

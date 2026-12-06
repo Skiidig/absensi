@@ -1,0 +1,637 @@
+.login-page {
+  --login-accent: #763936;
+  --login-accent-deep: #5f2c2a;
+  --login-ink: #2a201c;
+  --login-muted: #74675e;
+  --login-faint: #9a8c82;
+  --login-line: #e7dcd1;
+  --login-surface: #fbf8f3;
+  --login-card: #fdfaf5;
+
+  min-height: 100svh;
+  padding: 30px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(120% 100% at 8% 0%, #f5f0e9 0%, transparent 52%),
+    #e9e1d7;
+  color: var(--login-ink);
+  font-family: var(--font-sans);
+}
+
+.login-page :where(a, button, input):focus-visible {
+  outline: 2px solid var(--login-accent);
+  outline-offset: 3px;
+}
+
+.login-shell {
+  width: min(1320px, 100%);
+  min-height: min(790px, calc(100svh - 60px));
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  overflow: hidden;
+  background: var(--login-surface);
+  border: 1px solid rgba(70, 48, 38, 0.06);
+  border-radius: 32px;
+  box-shadow:
+    0 40px 90px rgba(64, 40, 29, 0.16),
+    0 10px 30px rgba(64, 40, 29, 0.06);
+}
+
+/* Left panel */
+.login-panel--form {
+  min-width: 0;
+  padding: 38px 60px 34px;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background:
+    radial-gradient(80% 70% at 100% 0%, #fffdf9 0%, transparent 60%),
+    var(--login-surface);
+}
+
+.login-brand {
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.login-brand__mark {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  color: #5f534b;
+  background: #f3ece5;
+  border: 1px solid #e6dbd1;
+  border-radius: 13px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.login-brand__name {
+  color: var(--login-ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.login-form-wrap {
+  width: 100%;
+  max-width: 392px;
+  align-self: center;
+  justify-self: center;
+  padding: 48px 0 40px;
+  animation: login-rise 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.login-heading h1 {
+  margin: 0;
+  color: var(--login-ink);
+  font-family: var(--font-display);
+  font-size: clamp(36px, 3.4vw, 46px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.048em;
+}
+
+.login-subtitle {
+  max-width: 340px;
+  margin: 15px 0 0;
+  color: var(--login-muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.login-form {
+  margin-top: 34px;
+  display: grid;
+  gap: 18px;
+}
+
+.login-field {
+  display: grid;
+  gap: 8px;
+}
+
+.login-field label {
+  color: #3b2f2a;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.login-field input {
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  color: var(--login-ink);
+  background: #fffcf8;
+  border: 1px solid var(--login-line);
+  border-radius: 12px;
+  font-size: 14.5px;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+
+.login-field input::placeholder {
+  color: #b1a69c;
+}
+
+.login-field input:hover {
+  border-color: #d9cbc0;
+}
+
+.login-field input:focus,
+.login-field input:focus-visible {
+  outline: none;
+  background: #fffdfa;
+  border-color: rgba(118, 57, 54, 0.72);
+  box-shadow: 0 0 0 3px rgba(118, 57, 54, 0.12);
+}
+
+.login-input-wrap {
+  position: relative;
+}
+
+.login-input-wrap input {
+  padding-right: 50px;
+}
+
+.login-eye {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  width: 36px;
+  height: 36px;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  color: #8d8077;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.login-eye:hover {
+  color: #4f433c;
+  background: #f3ece6;
+}
+
+.login-submit {
+  width: 100%;
+  height: 52px;
+  margin-top: 8px;
+  color: #fffaf6;
+  background: var(--login-accent);
+  border: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 12px 24px -10px rgba(118, 57, 54, 0.62);
+  transition:
+    background-color 170ms ease,
+    box-shadow 170ms ease,
+    transform 170ms ease;
+}
+
+.login-submit:hover {
+  background: var(--login-accent-deep);
+  box-shadow: 0 16px 28px -12px rgba(118, 57, 54, 0.68);
+  transform: translateY(-1px);
+}
+
+.login-submit:active {
+  transform: translateY(0);
+}
+
+.login-legal {
+  width: 100%;
+  max-width: 392px;
+  justify-self: center;
+  color: var(--login-faint);
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.login-legal a {
+  color: #6c5f57;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: #c5b8ae;
+  text-underline-offset: 3px;
+  transition: color 150ms ease;
+}
+
+.login-legal a:hover {
+  color: var(--login-accent);
+}
+
+/* Right panel */
+.login-panel--visual {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  padding: 44px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(100% 80% at 18% 10%, rgba(255, 226, 209, 0.18) 0%, transparent 55%),
+    radial-gradient(90% 80% at 88% 92%, rgba(48, 18, 17, 0.32) 0%, transparent 60%),
+    var(--login-accent);
+}
+
+.login-visual__ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 241, 229, 0.13);
+  pointer-events: none;
+}
+
+.login-visual__ring--lg {
+  width: 720px;
+  height: 720px;
+  translate: -50% -52%;
+}
+
+.login-visual__ring--sm {
+  width: 530px;
+  height: 530px;
+  border-color: rgba(255, 241, 229, 0.085);
+  translate: -50% -52%;
+}
+
+.login-visual__dots {
+  position: absolute;
+  right: 42px;
+  bottom: 38px;
+  width: 136px;
+  height: 92px;
+  background-image: radial-gradient(rgba(255, 241, 230, 0.32) 1.1px, transparent 1.1px);
+  background-size: 16px 16px;
+  opacity: 0.55;
+  pointer-events: none;
+  mask-image: linear-gradient(to top left, #000 20%, transparent 82%);
+}
+
+.calendar-card {
+  position: relative;
+  z-index: 2;
+  width: min(420px, 100%);
+  padding: 28px 28px 24px;
+  color: var(--login-ink);
+  background: linear-gradient(160deg, #fffdf9 0%, var(--login-card) 58%, #faf3ea 100%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 26px;
+  box-shadow:
+    0 30px 70px rgba(43, 13, 12, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  animation: login-card-in 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.calendar-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.calendar-card__kicker {
+  margin: 0;
+  color: #9a8c82;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.calendar-card__month {
+  margin: 3px 0 0;
+  color: #2f2320;
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+
+.calendar-card__nav {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.calendar-card__nav-button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: #71635b;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid #eadfd5;
+  border-radius: 50%;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.calendar-card__nav-button:hover {
+  color: #3f332d;
+  background: #fff;
+  border-color: #d7c9be;
+}
+
+.calendar-card__weekdays {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  color: #a6988d;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.calendar-card__grid {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px 2px;
+}
+
+.calendar-card__blank {
+  width: 100%;
+  max-width: 44px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.calendar-card__day {
+  width: 100%;
+  max-width: 44px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: #4b3e37;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  font-size: 13.5px;
+  font-weight: 500;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.calendar-card__day:hover {
+  color: #3f332d;
+  background: #f3ece5;
+}
+
+.calendar-card__day.is-today:not(.is-selected) {
+  color: #665951;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #d5c7bc;
+}
+
+.calendar-card__day.is-selected {
+  color: #fffaf6;
+  background: var(--login-accent);
+  font-weight: 700;
+  box-shadow: 0 8px 18px -8px rgba(118, 57, 54, 0.8);
+}
+
+.calendar-card__day.is-selected:hover {
+  color: #fffaf6;
+  background: var(--login-accent-deep);
+}
+
+.calendar-card__footer {
+  margin-top: 18px;
+  padding-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #eadfd5;
+}
+
+.calendar-card__dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  background: var(--login-accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(118, 57, 54, 0.1);
+}
+
+.calendar-card__footer-label {
+  display: block;
+  color: #a6988d;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.calendar-card__footer-date {
+  margin: 2px 0 0;
+  color: #3b2e29;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+@keyframes login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes login-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-form-wrap,
+  .calendar-card {
+    animation: none;
+  }
+
+  .login-submit,
+  .calendar-card__day,
+  .calendar-card__nav-button,
+  .login-eye {
+    transition: none;
+  }
+}
+
+@media (max-width: 1080px) {
+  .login-page {
+    padding: 20px;
+  }
+
+  .login-shell {
+    min-height: min(760px, calc(100svh - 40px));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  }
+
+  .login-panel--form {
+    padding: 32px 40px 30px;
+  }
+
+  .login-panel--visual {
+    padding: 30px;
+  }
+
+  .calendar-card {
+    padding: 26px 24px 22px;
+  }
+}
+
+@media (max-width: 860px) {
+  .login-page {
+    display: block;
+    padding: 0;
+    background: var(--login-surface);
+  }
+
+  .login-shell {
+    width: 100%;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .login-panel--form {
+    min-height: 100svh;
+    padding: 28px 32px 26px;
+  }
+
+  .login-form-wrap {
+    padding: 44px 0 32px;
+  }
+
+  .login-panel--visual {
+    min-height: 620px;
+    padding: 56px 28px;
+  }
+
+  .login-visual__ring--lg {
+    width: 620px;
+    height: 620px;
+  }
+
+  .login-visual__ring--sm {
+    width: 460px;
+    height: 460px;
+  }
+}
+
+@media (max-width: 600px) {
+  .login-panel--form {
+    padding: 24px 22px 22px;
+  }
+
+  .login-form-wrap {
+    max-width: 100%;
+    padding: 36px 0 28px;
+  }
+
+  .login-heading h1 {
+    font-size: 36px;
+  }
+
+  .login-subtitle {
+    font-size: 14px;
+  }
+
+  .login-panel--visual {
+    min-height: 560px;
+    padding: 44px 18px;
+  }
+
+  .login-visual__dots {
+    right: 24px;
+    bottom: 28px;
+  }
+
+  .calendar-card {
+    padding: 22px 18px 20px;
+    border-radius: 22px;
+  }
+
+  .calendar-card__month {
+    font-size: 21px;
+  }
+
+  .calendar-card__weekdays {
+    margin-top: 20px;
+  }
+
+  .calendar-card__day {
+    font-size: 12.5px;
+  }
+
+  .calendar-card__footer-date {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 380px) {
+  .login-panel--form {
+    padding-inline: 18px;
+  }
+
+  .login-panel--visual {
+    padding-inline: 14px;
+  }
+
+  .calendar-card {
+    padding: 20px 14px 18px;
+  }
+
+  .calendar-card__kicker {
+    font-size: 11px;
+  }
+
+  .calendar-card__month {
+    font-size: 19px;
+  }
+
+  .calendar-card__nav-button {
+    width: 31px;
+    height: 31px;
+  }
+}

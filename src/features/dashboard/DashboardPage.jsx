@@ -93,7 +93,7 @@ export default function DashboardPage({
       <section className="kpi-grid" aria-label="Ringkasan hari ini">
         <article className="kpi-card">
           <div>
-            <div className="kpi-label">Sudah Absen (s.d. {checkTime})</div>
+            <div className="kpi-label">Sudah Absen</div>
             <div className="kpi-value">
               {stats.present}{' '}
               <span style={{ fontSize: '15px', color: 'var(--text-muted)' }}>
@@ -109,8 +109,13 @@ export default function DashboardPage({
 
         <article className="kpi-card">
           <div>
-            <div className="kpi-label">Belum Absen (s.d. {checkTime})</div>
-            <div className="kpi-value">{stats.notYet}</div>
+            <div className="kpi-label">Belum Absen</div>
+            <div className="kpi-value">
+              {stats.notYet}{' '}
+              <span style={{ fontSize: '15px', color: 'var(--text-muted)' }}>
+                / {employees.length}
+              </span>
+            </div>
             <div className="kpi-note">Belum tercatat hari ini</div>
           </div>
           <div className="kpi-icon" aria-hidden="true">
