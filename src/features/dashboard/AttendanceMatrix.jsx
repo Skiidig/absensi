@@ -17,7 +17,6 @@ export default function AttendanceMatrix({
   periodStartDate,
   onShiftPeriod,
   onResetPeriod,
-  checkTime,
 }) {
   const days = getRecapPeriodDays(periodStartDate);
   const periodLabel = `${formatShortDateId(days[0].iso)} – ${formatShortDateId(days[days.length - 1].iso)}`;
@@ -117,14 +116,13 @@ export default function AttendanceMatrix({
                       day.iso,
                       requests,
                       attendanceRecords,
-                      checkTime,
+                      undefined,
                       todayIso
                     );
                     return (
                       <td key={day.iso} className={isToday ? 'is-today' : ''}>
                         <div className={`matrix-cell-pill matrix-cell--${status.code}`}>
                           <span>{status.label}</span>
-                          {status.detail && <small>{status.detail}</small>}
                         </div>
                       </td>
                     );
@@ -143,7 +141,7 @@ export default function AttendanceMatrix({
         </span>
         <span className="legend-item">
           <span className="legend-swatch matrix-cell--not-yet" />
-          Belum Absen / Terjadwal
+          Belum / Terjadwal
         </span>
         <span className="legend-item">
           <span className="legend-swatch matrix-cell--leave" />

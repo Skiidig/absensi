@@ -3,6 +3,7 @@ import AppShell from '../components/layout/AppShell.jsx';
 import { CheckCircleIcon } from '../components/common/Icons.jsx';
 import {
   countDurationDays,
+  getInitials,
   getTodayIso,
   loadAttendanceRecords,
   loadEmployees,
@@ -16,8 +17,16 @@ import {
 import DashboardPage from '../features/dashboard/DashboardPage.jsx';
 import EmployeePage from '../features/employees/EmployeePage.jsx';
 import ApprovalsPage from '../features/approvals/ApprovalsPage.jsx';
+import AbsenPage from '../features/absen/AbsenPage.jsx';
+import { formatTimeHHMM, getShiftById } from '../features/absen/shiftConfig.js';
+
+function isAbsenPath(pathname = typeof window !== 'undefined' ? window.location.pathname : '/') {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized === '/absen';
+}
 
 export default function App() {
+  const [isAbsenRoute, setIsAbsenRoute] = useState(() => isAbsenPath());
   const [activePage, setActivePage] = useState('dashboard');
   const [employees, setEmployees] = useState(() => loadEmployees());
   const [attendanceRecords, setAttendanceRecords] = useState(() => loadAttendanceRecords());
@@ -47,6 +56,33 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
+  useEffect(() => {
+    const handlePopState = () => {
+      setIsAbsenRoute(isAbsenPath());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    const handleStorage = (event) => {
+      if (event.key === 'gsu_absensi_employees_v1') {
+        setEmployees(loadEmployees());
+      } else if (event.key === 'gsu_absensi_records_v1') {
+        setAttendanceRecords(loadAttendanceRecords());
+      } else if (event.key === 'gsu_absensi_leave_requests_v1') {
+        setRequests(loadLeaveRequests());
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  const navigateToPath = (path) => {
+    window.history.pushState({}, '', path);
+    setIsAbsenRoute(isAbsenPath(path));
+  };
+
   const showToast = (msg) => {
     setToastMessage(msg);
   };
@@ -75,6 +111,69 @@ export default function App() {
       return [record, ...filtered];
     });
     showToast(`Absensi ${record.employeeName} (${record.status}) berhasil dicatat.`);
+  };
+
+  const handleQrCheckIn = ({ employeeName, shiftId, office }) => {
+    const trimmedName = employeeName.trim();
+    const todayIso = getTodayIso();
+    const checkInTime = formatTimeHHMM(new Date());
+    const shift = getShiftById(shiftId);
+
+    const existingEmployee = employees.find(
+      (emp) => String(emp.name || '').trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+
+    let targetEmployee = existingEmployee;
+    if (!targetEmployee) {
+      targetEmployee = {
+        id: `emp-${Date.now()}`,
+        name: trimmedName,
+        initials: getInitials(trimmedName),
+        role: 'Karyawan',
+        division: office || 'Kantor Canggu',
+        email: '',
+        phone: '',
+        workSchedule: '-',
+        offWeekdays: [],
+        leaveQuota: 0,
+        usedLeave: 0,
+      };
+      setEmployees((prev) => [...prev, targetEmployee]);
+    }
+
+    const record = {
+      id: `att-${targetEmployee.id}-${todayIso}`,
+      employeeId: targetEmployee.id,
+      employeeName: targetEmployee.name,
+      date: todayIso,
+      time: checkInTime,
+      checkInTime,
+      checkOutTime: null,
+      office: office || 'Kantor Canggu',
+      shiftId: shift?.id || shiftId,
+      shiftLabel: shift?.label || shiftId,
+      status: 'Hadir',
+      source: 'qr-absen',
+      note: '',
+    };
+
+    setAttendanceRecords((prev) => {
+      const filtered = prev.filter(
+        (item) => !(item.employeeId === record.employeeId && item.date === record.date)
+      );
+      return [record, ...filtered];
+    });
+  };
+
+  const handleQrCheckOut = ({ recordId, employeeId, date }) => {
+    const checkOutTime = formatTimeHHMM(new Date());
+    setAttendanceRecords((prev) =>
+      prev.map((item) =>
+        item.id === recordId || (item.employeeId === employeeId && item.date === date)
+          ? { ...item, checkOutTime }
+          : item
+      )
+    );
   };
 
   const handleToggleOnboardingTask = (taskId) => {
@@ -132,6 +231,21 @@ export default function App() {
   };
 
   const pendingCount = requests.filter((r) => r.status === 'Menunggu').length;
+
+  if (isAbsenRoute) {
+    return (
+      <AbsenPage
+        employees={employees}
+        attendanceRecords={attendanceRecords}
+        onCheckIn={handleQrCheckIn}
+        onCheckOut={handleQrCheckOut}
+        onOpenDashboard={() => {
+          navigateToPath('/');
+          setActivePage('dashboard');
+        }}
+      />
+    );
+  }
 
   return (
     <AppShell activePage={activePage} onNavigate={setActivePage} pendingCount={pendingCount}>

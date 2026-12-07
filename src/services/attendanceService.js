@@ -10,6 +10,7 @@ const STORAGE_KEYS = {
   attendance: 'gsu_absensi_records_v1',
   requests: 'gsu_absensi_leave_requests_v1',
   onboarding: 'gsu_absensi_onboarding_v1',
+  rememberedEmployeeName: 'gsu_absensi_remembered_name_v1',
 };
 
 function readStorageArray(key, fallback) {
@@ -61,6 +62,22 @@ export function loadOnboardingTasks() {
 
 export function saveOnboardingTasks(tasks) {
   writeStorageArray(STORAGE_KEYS.onboarding, tasks);
+}
+
+export function loadRememberedEmployeeName() {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.rememberedEmployeeName) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveRememberedEmployeeName(name) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.rememberedEmployeeName, String(name || '').trim());
+  } catch {
+    // Abaikan error kuota penyimpanan lokal browser
+  }
 }
 
 export function parseIsoDate(dateStr) {
@@ -166,39 +183,30 @@ export function getEmployeeDayStatus(
 ) {
   const dateObj = parseIsoDate(dateIso);
   const weekday = dateObj.getDay();
+  const normalizedEmpName = String(employee.name || '').trim().toLowerCase();
 
   const record = attendanceRecords.find(
-    (item) => item.employeeId === employee.id && item.date === dateIso
+    (item) =>
+      item.date === dateIso &&
+      (item.employeeId === employee.id ||
+        (normalizedEmpName &&
+          String(item.employeeName || '').trim().toLowerCase() === normalizedEmpName))
   );
 
   if (record) {
     if (record.status === 'Hadir') {
-      if (dateIso === todayIso && record.time && !isTimeBeforeOrEqual(record.time, checkTime)) {
-        return {
-          code: 'not-yet',
-          label: 'Belum Absen',
-          detail: `s.d. ${checkTime}`,
-        };
-      }
       return {
         code: 'present',
         label: 'Hadir',
-        detail: record.time || 'Dicatat',
+        detail: '',
       };
     }
 
     if (record.status === 'Terlambat') {
-      if (dateIso === todayIso && record.time && !isTimeBeforeOrEqual(record.time, checkTime)) {
-        return {
-          code: 'not-yet',
-          label: 'Belum Absen',
-          detail: `s.d. ${checkTime}`,
-        };
-      }
       return {
         code: 'pending',
         label: 'Terlambat',
-        detail: record.time || 'Dicatat',
+        detail: '',
       };
     }
 
@@ -267,8 +275,8 @@ export function getEmployeeDayStatus(
   if (dateIso === todayIso) {
     return {
       code: 'not-yet',
-      label: 'Belum Absen',
-      detail: `s.d. ${checkTime}`,
+      label: 'Belum',
+      detail: '',
     };
   }
 

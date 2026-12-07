@@ -17,6 +17,7 @@ import {
 import AttendanceMatrix from './AttendanceMatrix.jsx';
 import AttendanceRecordModal from './AttendanceRecordModal.jsx';
 import FutureEvents from './FutureEvents.jsx';
+import EmployeeActivity from './EmployeeActivity.jsx';
 
 export default function DashboardPage({
   employees,
@@ -30,7 +31,6 @@ export default function DashboardPage({
     getRecapPeriodStartIso(todayIso)
   );
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
-  const checkTime = '09:00';
 
   const handleShiftPeriod = (deltaMonths) => {
     const current = parseIsoDate(periodStartDate);
@@ -50,7 +50,7 @@ export default function DashboardPage({
         todayIso,
         requests,
         attendanceRecords,
-        checkTime,
+        undefined,
         todayIso
       );
       if (status.code === 'present' || status.label === 'Terlambat') acc.present += 1;
@@ -154,10 +154,12 @@ export default function DashboardPage({
         periodStartDate={periodStartDate}
         onShiftPeriod={handleShiftPeriod}
         onResetPeriod={handleResetPeriod}
-        checkTime={checkTime}
       />
 
-      <FutureEvents requests={requests} onOpenApprovals={() => onNavigate('approvals')} />
+      <div className="dashboard-columns">
+        <FutureEvents requests={requests} onOpenApprovals={() => onNavigate('approvals')} />
+        <EmployeeActivity attendanceRecords={attendanceRecords} />
+      </div>
 
       {isAttendanceModalOpen && (
         <AttendanceRecordModal
