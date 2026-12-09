@@ -46,15 +46,17 @@ export default function EmployeeProfile({
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <div className="page-header">
         <div>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={onBack}
-            style={{ marginBottom: '10px' }}
-          >
-            <ChevronLeftIcon />
-            <span>Kembali ke Daftar Karyawan</span>
-          </button>
+          {onBack && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onBack}
+              style={{ marginBottom: '10px' }}
+            >
+              <ChevronLeftIcon />
+              <span>Kembali ke Daftar Karyawan</span>
+            </button>
+          )}
           <h1>{employee.name}</h1>
           <p>
             {employee.role} · {employee.division} · Jadwal {employee.workSchedule}
@@ -74,25 +76,31 @@ export default function EmployeeProfile({
               </option>
             ))}
           </select>
-          <button type="button" className="btn" onClick={onEditProfile}>
-            <span>Edit Profil</span>
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => onOpenAttendanceModal(employee.id)}
-          >
-            <PlusIcon />
-            <span>Catat Absensi</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => onOpenRequestModal(employee.id)}
-          >
-            <PlusIcon />
-            <span>Ajukan Cuti</span>
-          </button>
+          {onEditProfile && (
+            <button type="button" className="btn" onClick={onEditProfile}>
+              <span>Edit Profil</span>
+            </button>
+          )}
+          {onOpenAttendanceModal && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => onOpenAttendanceModal(employee.id)}
+            >
+              <PlusIcon />
+              <span>Catat Absensi</span>
+            </button>
+          )}
+          {onOpenRequestModal && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onOpenRequestModal(employee.id)}
+            >
+              <PlusIcon />
+              <span>Ajukan Cuti</span>
+            </button>
+          )}
         </div>
       </div>
 

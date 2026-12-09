@@ -1360,8 +1360,15 @@ p {
 }
 
 /* Halaman Absensi QR (/absen) */
+html:has(.absen-shell) {
+  overflow-y: auto;
+}
+
 .absen-shell {
+  width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
   background: var(--bg-canvas);
   display: flex;
   align-items: center;
@@ -1372,6 +1379,8 @@ p {
 .absen-card {
   width: 100%;
   max-width: 460px;
+  min-width: 0;
+  overflow-wrap: break-word;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
@@ -1404,13 +1413,16 @@ p {
   height: 8px;
   border-radius: 50%;
   background: var(--accent-brick);
+  flex-shrink: 0;
 }
 
 .absen-office-banner h1 {
   font-size: 22px;
   font-weight: 800;
+  line-height: 1.25;
   letter-spacing: -0.02em;
   color: var(--accent-brick);
+  overflow-wrap: anywhere;
 }
 
 .absen-meta-row {
@@ -1433,9 +1445,29 @@ p {
   gap: 6px;
 }
 
+.absen-meta-date {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.absen-meta-clock {
+  flex-shrink: 0;
+}
+
+.absen-meta-date svg,
+.absen-meta-clock svg {
+  flex-shrink: 0;
+}
+
 .absen-form {
   display: flex;
   flex-direction: column;
+}
+
+.absen-card .form-field input,
+.absen-card .form-field select {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .absen-helper-note {
@@ -1461,6 +1493,7 @@ p {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -1504,6 +1537,7 @@ p {
 .absen-summary-row strong {
   color: var(--text-primary);
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .absen-checkout-actions {
@@ -1597,11 +1631,142 @@ p {
 
 @media (max-width: 560px) {
   .absen-shell {
-    padding: 14px 12px;
-    align-items: flex-start;
+    padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+    align-items: center;
+    justify-content: center;
   }
 
   .absen-card {
-    padding: 18px 16px;
+    margin: auto;
+    padding: 20px 16px;
+    border-radius: var(--radius-lg);
+    gap: 16px;
+  }
+
+  .absen-office-banner {
+    padding: 14px;
+  }
+
+  .absen-office-banner h1 {
+    font-size: 20px;
+  }
+
+  .absen-meta-row {
+    padding: 10px 12px;
+    gap: 8px 10px;
+    font-size: 13px;
+  }
+
+  .absen-meta-clock {
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .absen-card .form-field {
+    margin-bottom: 16px;
+  }
+
+  .absen-card .form-field label {
+    font-size: 13.5px;
+    margin-bottom: 7px;
+  }
+
+  .absen-card .form-field input,
+  .absen-card .form-field select {
+    min-height: 48px;
+    padding: 12px 14px;
+    font-size: 16px;
+    line-height: 1.35;
+  }
+
+  .absen-helper-note {
+    font-size: 12.5px;
+    line-height: 1.45;
+    margin-top: 7px;
+  }
+
+  .absen-stage-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .absen-stage-title {
+    font-size: 17px;
+  }
+
+  .absen-summary-box {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .absen-summary-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .absen-summary-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .absen-summary-row span {
+    font-size: 12px;
+  }
+
+  .absen-summary-row strong {
+    text-align: left;
+    font-size: 14px;
+  }
+
+  .absen-success-banner {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .absen-success-banner h2 {
+    font-size: 15.5px;
+  }
+
+  .absen-submit-btn,
+  .absen-checkout-btn {
+    min-height: 50px;
+    height: auto;
+    padding: 12px 16px;
+    font-size: 15.5px;
+    border-radius: var(--radius-md);
+  }
+
+  .absen-checkout-status {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .absen-switch-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .absen-footer {
+    padding-top: 16px;
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .absen-footer-note {
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .absen-dashboard-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
   }
 }

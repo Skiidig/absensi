@@ -69,7 +69,7 @@ export default function DashboardPage({
         <div>
           <h1>Dashboard Absensi</h1>
           <p>
-            {formatFullDateId(todayIso)} · Ringkasan kehadiran tim &amp; penyimpanan lokal browser
+            {formatFullDateId(todayIso)} · Ringkasan kehadiran tim &amp; tersinkron dengan Supabase
           </p>
         </div>
         <div className="page-header-actions">
@@ -100,7 +100,7 @@ export default function DashboardPage({
                 / {employees.length}
               </span>
             </div>
-            <div className="kpi-note">Tercatat lokal di browser ini</div>
+            <div className="kpi-note">Tersinkron ke database</div>
           </div>
           <div className="kpi-icon" aria-hidden="true">
             <CheckCircleIcon />

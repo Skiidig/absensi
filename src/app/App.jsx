@@ -1,54 +1,70 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AppShell from '../components/layout/AppShell.jsx';
 import { CheckCircleIcon } from '../components/common/Icons.jsx';
+import { countDurationDays, getTodayIso } from '../services/attendanceService.js';
 import {
-  countDurationDays,
-  getInitials,
-  getTodayIso,
-  loadAttendanceRecords,
-  loadEmployees,
-  loadLeaveRequests,
-  loadOnboardingTasks,
-  saveAttendanceRecords,
-  saveEmployees,
-  saveLeaveRequests,
-  saveOnboardingTasks,
-} from '../services/attendanceService.js';
+  createLeaveRequestInDb,
+  decideLeaveRequestInDb,
+  fetchAttendanceRecords,
+  fetchEmployees,
+  fetchLeaveRequests,
+  fetchOfficesAndShifts,
+  fetchUserProfile,
+  getSession,
+  onAuthStateChange,
+  recordQrCheckOutToDb,
+  saveEmployeeToDb,
+  signInWithPassword,
+  signOut,
+  subscribeToWorkspaceChanges,
+  upsertAttendanceRecordToDb,
+} from '../services/supabaseRepository.js';
+import { isSupabaseConfigured, supabaseConfigError } from '../utils/supabase.js';
 import DashboardPage from '../features/dashboard/DashboardPage.jsx';
+import EmployeeDashboardPage from '../features/dashboard/EmployeeDashboardPage.jsx';
 import EmployeePage from '../features/employees/EmployeePage.jsx';
+import EmployeeProfile from '../features/employees/EmployeeProfile.jsx';
+import LeaveRequestModal from '../features/employees/LeaveRequestModal.jsx';
 import ApprovalsPage from '../features/approvals/ApprovalsPage.jsx';
 import AbsenPage from '../features/absen/AbsenPage.jsx';
-import { formatTimeHHMM, getShiftById } from '../features/absen/shiftConfig.js';
+import { OFFICE_LIST, formatTimeHHMM } from '../features/absen/shiftConfig.js';
+import LoginPage from '../features/auth/LoginPage.jsx';
+import SupabaseTestPage from '../features/supabaseTest/SupabaseTestPage.jsx';
 
-function isAbsenPath(pathname = typeof window !== 'undefined' ? window.location.pathname : '/') {
+function getStandaloneRoute(
+  pathname = typeof window !== 'undefined' ? window.location.pathname : '/'
+) {
   const normalized = pathname.replace(/\/+$/, '') || '/';
-  return normalized === '/absen';
+  if (normalized === '/absen') return 'absen';
+  if (normalized === '/test-supabase') return 'supabase-test';
+  return null;
 }
 
 export default function App() {
-  const [isAbsenRoute, setIsAbsenRoute] = useState(() => isAbsenPath());
+  const [standaloneRoute, setStandaloneRoute] = useState(() => getStandaloneRoute());
   const [activePage, setActivePage] = useState('dashboard');
-  const [employees, setEmployees] = useState(() => loadEmployees());
-  const [attendanceRecords, setAttendanceRecords] = useState(() => loadAttendanceRecords());
-  const [requests, setRequests] = useState(() => loadLeaveRequests());
-  const [onboardingTasks, setOnboardingTasks] = useState(() => loadOnboardingTasks());
+
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(() => isSupabaseConfigured);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [userProfile, setUserProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+
+  const [offices, setOffices] = useState(OFFICE_LIST);
+  const [officeShifts, setOfficeShifts] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [dataError, setDataError] = useState('');
+  const [profileRetryToken, setProfileRetryToken] = useState(0);
   const [toastMessage, setToastMessage] = useState('');
+  const [isMyLeaveModalOpen, setIsMyLeaveModalOpen] = useState(false);
 
-  useEffect(() => {
-    saveEmployees(employees);
-  }, [employees]);
-
-  useEffect(() => {
-    saveAttendanceRecords(attendanceRecords);
-  }, [attendanceRecords]);
-
-  useEffect(() => {
-    saveLeaveRequests(requests);
-  }, [requests]);
-
-  useEffect(() => {
-    saveOnboardingTasks(onboardingTasks);
-  }, [onboardingTasks]);
+  const showToast = useCallback((msg) => {
+    setToastMessage(msg);
+  }, []);
 
   useEffect(() => {
     if (!toastMessage) return undefined;
@@ -58,187 +74,302 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setIsAbsenRoute(isAbsenPath());
+      setStandaloneRoute(getStandaloneRoute());
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  useEffect(() => {
-    const handleStorage = (event) => {
-      if (event.key === 'gsu_absensi_employees_v1') {
-        setEmployees(loadEmployees());
-      } else if (event.key === 'gsu_absensi_records_v1') {
-        setAttendanceRecords(loadAttendanceRecords());
-      } else if (event.key === 'gsu_absensi_leave_requests_v1') {
-        setRequests(loadLeaveRequests());
-      }
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, []);
-
   const navigateToPath = (path) => {
     window.history.pushState({}, '', path);
-    setIsAbsenRoute(isAbsenPath(path));
+    setStandaloneRoute(getStandaloneRoute(path));
   };
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-  };
-
-  const handleSaveEmployee = (employeeData) => {
-    setEmployees((prev) => {
-      const exists = prev.some((emp) => emp.id === employeeData.id);
-      if (exists) {
-        return prev.map((emp) => (emp.id === employeeData.id ? employeeData : emp));
-      }
-      return [...prev, employeeData];
-    });
-    const isEdit = employees.some((emp) => emp.id === employeeData.id);
-    showToast(
-      isEdit
-        ? `Profil ${employeeData.name} berhasil diperbarui.`
-        : `Karyawan ${employeeData.name} berhasil ditambahkan.`
-    );
-  };
-
-  const handleSaveAttendance = (record) => {
-    setAttendanceRecords((prev) => {
-      const filtered = prev.filter(
-        (item) => !(item.employeeId === record.employeeId && item.date === record.date)
-      );
-      return [record, ...filtered];
-    });
-    showToast(`Absensi ${record.employeeName} (${record.status}) berhasil dicatat.`);
-  };
-
-  const handleQrCheckIn = ({ employeeName, shiftId, office }) => {
-    const trimmedName = employeeName.trim();
-    const todayIso = getTodayIso();
-    const checkInTime = formatTimeHHMM(new Date());
-    const shift = getShiftById(shiftId);
-
-    const existingEmployee = employees.find(
-      (emp) => String(emp.name || '').trim().toLowerCase() === trimmedName.toLowerCase()
-    );
-
-    let targetEmployee = existingEmployee;
-    if (!targetEmployee) {
-      targetEmployee = {
-        id: `emp-${Date.now()}`,
-        name: trimmedName,
-        initials: getInitials(trimmedName),
-        role: 'Karyawan',
-        division: office || 'Kantor Canggu',
-        email: '',
-        phone: '',
-        workSchedule: '-',
-        offWeekdays: [],
-        leaveQuota: 0,
-        usedLeave: 0,
-      };
-      setEmployees((prev) => [...prev, targetEmployee]);
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setAuthLoading(false);
+      return undefined;
     }
 
-    const record = {
-      id: `att-${targetEmployee.id}-${todayIso}`,
-      employeeId: targetEmployee.id,
-      employeeName: targetEmployee.name,
+    let active = true;
+
+    getSession()
+      .then((initialSession) => {
+        if (!active) return;
+        setSession(initialSession);
+        setAuthLoading(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAuthError(err?.message || 'Gagal memeriksa sesi login.');
+        setAuthLoading(false);
+      });
+
+    fetchOfficesAndShifts()
+      .then(({ offices: dbOffices, shifts: dbShifts }) => {
+        if (!active) return;
+        if (dbOffices.length > 0) setOffices(dbOffices);
+        setOfficeShifts(dbShifts);
+      })
+      .catch(() => {
+        // Fallback memakai OFFICE_LIST lokal hingga tabel offices tersedia di Supabase
+      });
+
+    const unsubscribe = onAuthStateChange((nextSession) => {
+      if (!active) return;
+      setSession(nextSession);
+      setAuthLoading(false);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const loadWorkspaceData = useCallback(async () => {
+    setDataLoading(true);
+    setDataError('');
+    try {
+      const [dbEmployees, dbAttendance, dbRequests, dbCatalog] = await Promise.all([
+        fetchEmployees(),
+        fetchAttendanceRecords(),
+        fetchLeaveRequests(),
+        fetchOfficesAndShifts(),
+      ]);
+      setEmployees(dbEmployees);
+      setAttendanceRecords(dbAttendance);
+      setRequests(dbRequests);
+      if (dbCatalog.offices.length > 0) setOffices(dbCatalog.offices);
+      setOfficeShifts(dbCatalog.shifts);
+    } catch (err) {
+      setDataError(err?.message || 'Gagal memuat data dari Supabase.');
+    } finally {
+      setDataLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !session?.user?.id) {
+      setUserProfile(null);
+      setEmployees([]);
+      setAttendanceRecords([]);
+      setRequests([]);
+      setProfileLoading(false);
+      return undefined;
+    }
+
+    let active = true;
+    setProfileLoading(true);
+    setDataError('');
+
+    fetchUserProfile(session.user.id)
+      .then((profile) => {
+        if (!active) return;
+        setUserProfile(profile);
+        setProfileLoading(false);
+        if (profile) {
+          loadWorkspaceData();
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setProfileLoading(false);
+        setDataError(err?.message || 'Gagal memuat profil akun.');
+      });
+
+    const unsubscribeRealtime = subscribeToWorkspaceChanges({
+      onEmployeesChange: () => {
+        fetchEmployees().then(setEmployees).catch(() => {});
+      },
+      onAttendanceChange: () => {
+        fetchAttendanceRecords().then(setAttendanceRecords).catch(() => {});
+      },
+      onRequestsChange: () => {
+        fetchLeaveRequests().then(setRequests).catch(() => {});
+      },
+    });
+
+    return () => {
+      active = false;
+      unsubscribeRealtime();
+    };
+  }, [session?.user?.id, loadWorkspaceData, profileRetryToken]);
+
+  useEffect(() => {
+    if (
+      session &&
+      typeof window !== 'undefined' &&
+      /^\/login\/?$/.test(window.location.pathname)
+    ) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, [session]);
+
+  const handleLogin = async ({ email, password }) => {
+    setAuthSubmitting(true);
+    setAuthError('');
+    try {
+      await signInWithPassword(email, password);
+      setActivePage('dashboard');
+    } catch (err) {
+      setAuthError(err?.message || 'Email atau password tidak valid.');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      setUserProfile(null);
+      setActivePage('dashboard');
+    } catch (err) {
+      showToast(err?.message || 'Gagal keluar dari sesi.');
+    }
+  };
+
+  const handleSaveEmployee = async (employeeData) => {
+    try {
+      const saved = await saveEmployeeToDb(employeeData);
+      setEmployees((prev) => {
+        const exists = prev.some((emp) => emp.id === saved.id);
+        if (exists) {
+          return prev.map((emp) => (emp.id === saved.id ? saved : emp));
+        }
+        return [...prev, saved].sort((a, b) => a.name.localeCompare(b.name));
+      });
+      showToast(
+        employeeData.id
+          ? `Profil ${saved.name} berhasil diperbarui.`
+          : `Karyawan ${saved.name} berhasil ditambahkan.`
+      );
+    } catch (err) {
+      showToast(err?.message || 'Gagal menyimpan data karyawan.');
+    }
+  };
+
+  const handleSaveAttendance = async (record) => {
+    try {
+      const saved = await upsertAttendanceRecordToDb({
+        ...record,
+        source: record.source || 'manual',
+      });
+      setAttendanceRecords((prev) => {
+        const filtered = prev.filter(
+          (item) => !(item.employeeId === saved.employeeId && item.date === saved.date)
+        );
+        return [saved, ...filtered];
+      });
+      showToast(`Absensi ${saved.employeeName} (${saved.status}) berhasil disimpan.`);
+    } catch (err) {
+      showToast(err?.message || 'Gagal menyimpan catatan absensi.');
+    }
+  };
+
+  const handleQrCheckIn = async ({
+    employeeId,
+    employeeName,
+    officeId,
+    officeName,
+    shiftCode,
+    shiftLabel,
+  }) => {
+    const todayIso = getTodayIso();
+    const checkInTime = formatTimeHHMM(new Date());
+
+    const saved = await upsertAttendanceRecordToDb({
+      employeeId,
+      employeeName,
       date: todayIso,
       time: checkInTime,
       checkInTime,
       checkOutTime: null,
-      office: office || 'Kantor Canggu',
-      shiftId: shift?.id || shiftId,
-      shiftLabel: shift?.label || shiftId,
+      officeId,
+      office: officeName,
+      shiftId: shiftCode,
+      shiftLabel,
       status: 'Hadir',
       source: 'qr-absen',
       note: '',
-    };
+    });
 
     setAttendanceRecords((prev) => {
       const filtered = prev.filter(
-        (item) => !(item.employeeId === record.employeeId && item.date === record.date)
+        (item) => !(item.employeeId === saved.employeeId && item.date === saved.date)
       );
-      return [record, ...filtered];
+      return [saved, ...filtered];
     });
   };
 
-  const handleQrCheckOut = ({ recordId, employeeId, date }) => {
+  const handleQrCheckOut = async ({ employeeId, date }) => {
     const checkOutTime = formatTimeHHMM(new Date());
+    const saved = await recordQrCheckOutToDb({ employeeId, date, checkOutTime });
+
     setAttendanceRecords((prev) =>
       prev.map((item) =>
-        item.id === recordId || (item.employeeId === employeeId && item.date === date)
-          ? { ...item, checkOutTime }
+        item.id === saved.id || (item.employeeId === employeeId && item.date === date)
+          ? saved
           : item
       )
     );
   };
 
-  const handleToggleOnboardingTask = (taskId) => {
-    setOnboardingTasks((prev) =>
-      prev.map((task) => (task.id === taskId ? { ...task, done: !task.done } : task))
-    );
+  const handleCreateLeaveRequest = async (payload) => {
+    try {
+      const created = await createLeaveRequestInDb(payload);
+      setRequests((prev) => [created, ...prev]);
+      showToast(`Pengajuan ${created.type} untuk ${created.employeeName} dikirim (Menunggu).`);
+    } catch (err) {
+      showToast(err?.message || 'Gagal mengirim pengajuan cuti.');
+    }
   };
 
-  const handleAddOnboardingTask = (label) => {
-    const trimmed = label.trim();
-    if (!trimmed) return;
-    setOnboardingTasks((prev) => [
-      ...prev,
-      { id: `ob-${Date.now()}`, label: trimmed, done: false },
-    ]);
-  };
-
-  const handleCreateLeaveRequest = (payload) => {
-    const newRequest = {
-      id: `req-${Date.now()}`,
-      ...payload,
-      status: 'Menunggu',
-      submittedAt: getTodayIso(),
-      decisionNote: '',
-    };
-    setRequests((prev) => [newRequest, ...prev]);
-    showToast(`Pengajuan ${payload.type} untuk ${payload.employeeName} dikirim (Status: Menunggu).`);
-  };
-
-  const handleApprovalDecision = (requestId, nextStatus, decisionNote) => {
+  const handleApprovalDecision = async (requestId, nextStatus, decisionNote) => {
     const targetRequest = requests.find((req) => req.id === requestId);
-    setRequests((prev) =>
-      prev.map((req) =>
-        req.id === requestId ? { ...req, status: nextStatus, decisionNote } : req
-      )
-    );
+    if (!targetRequest) return;
 
-    if (
-      targetRequest &&
+    const shouldAddLeave =
       targetRequest.status === 'Menunggu' &&
       nextStatus === 'Disetujui' &&
-      targetRequest.type === 'Cuti'
-    ) {
-      const days = countDurationDays(targetRequest.startDate, targetRequest.endDate);
-      setEmployees((prev) =>
-        prev.map((emp) =>
-          emp.id === targetRequest.employeeId
-            ? { ...emp, usedLeave: (Number(emp.usedLeave) || 0) + days }
-            : emp
-        )
-      );
-    }
+      targetRequest.type === 'Cuti';
+    const approveLeaveDays = shouldAddLeave
+      ? countDurationDays(targetRequest.startDate, targetRequest.endDate)
+      : 0;
+    const targetEmployee = employees.find((emp) => emp.id === targetRequest.employeeId);
 
-    showToast(`Pengajuan diperbarui menjadi ${nextStatus}.`);
+    try {
+      const updated = await decideLeaveRequestInDb({
+        requestId,
+        nextStatus,
+        decisionNote,
+        decidedBy: session?.user?.id || null,
+        approveLeaveDays,
+        employeeId: targetEmployee?.id || null,
+        currentUsedLeave: targetEmployee?.usedLeave || 0,
+      });
+
+      setRequests((prev) => prev.map((req) => (req.id === requestId ? updated : req)));
+
+      if (shouldAddLeave && targetEmployee) {
+        setEmployees((prev) =>
+          prev.map((emp) =>
+            emp.id === targetEmployee.id
+              ? { ...emp, usedLeave: (Number(emp.usedLeave) || 0) + approveLeaveDays }
+              : emp
+          )
+        );
+      }
+
+      showToast(`Pengajuan diperbarui menjadi ${nextStatus}.`);
+    } catch (err) {
+      showToast(err?.message || 'Gagal memperbarui status pengajuan.');
+    }
   };
 
-  const pendingCount = requests.filter((r) => r.status === 'Menunggu').length;
-
-  if (isAbsenRoute) {
+  if (standaloneRoute === 'supabase-test') {
     return (
-      <AbsenPage
-        employees={employees}
-        attendanceRecords={attendanceRecords}
-        onCheckIn={handleQrCheckIn}
-        onCheckOut={handleQrCheckOut}
+      <SupabaseTestPage
         onOpenDashboard={() => {
           navigateToPath('/');
           setActivePage('dashboard');
@@ -247,38 +378,258 @@ export default function App() {
     );
   }
 
+  if (!isSupabaseConfigured) {
+    return (
+      <main className="absen-shell">
+        <section className="absen-card" aria-label="Konfigurasi Supabase belum lengkap">
+          <div className="absen-office-banner">
+            <div className="absen-office-kicker">
+              <span className="absen-office-dot" aria-hidden="true" />
+              <span>Setup Database Diperlukan</span>
+            </div>
+            <h1>GSU Absensi</h1>
+          </div>
+
+          <div className="absen-summary-box">
+            <p style={{ fontSize: '13.5px', color: 'var(--text-primary)', fontWeight: 600 }}>
+              Variabel lingkungan Supabase belum diisi atau tidak valid
+            </p>
+            {supabaseConfigError && (
+              <p style={{ fontSize: '13px', color: 'var(--status-sick-text)', lineHeight: 1.5 }}>
+                {supabaseConfigError}
+              </p>
+            )}
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+              Buat file <code>.env.local</code> di root proyek (acuan: <code>.env.example</code>)
+              dengan <code>VITE_SUPABASE_URL</code> dan{' '}
+              <code>VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY</code>, lalu jalankan{' '}
+              <code>supabase/schema.sql</code> di Supabase SQL Editor. Lihat{' '}
+              <code>docs/SUPABASE_SETUP.md</code> untuk panduan lengkap.
+            </p>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const currentEmployee = userProfile?.employeeId
+    ? employees.find((emp) => emp.id === userProfile.employeeId) || null
+    : null;
+
+  if (standaloneRoute === 'absen') {
+    return (
+      <AbsenPage
+        session={session}
+        userProfile={userProfile}
+        currentEmployee={currentEmployee}
+        offices={offices}
+        officeShifts={officeShifts}
+        attendanceRecords={attendanceRecords}
+        onLogin={handleLogin}
+        authSubmitting={authSubmitting}
+        authError={authError}
+        onCheckIn={handleQrCheckIn}
+        onCheckOut={handleQrCheckOut}
+        onOpenDashboard={() => {
+          navigateToPath('/');
+          setActivePage('dashboard');
+        }}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  if (authLoading || profileLoading) {
+    return (
+      <main className="absen-shell">
+        <section className="absen-card">
+          <p style={{ textAlign: 'center', fontSize: '14px', color: 'var(--text-secondary)' }}>
+            Memuat sesi &amp; profil akun...
+          </p>
+        </section>
+      </main>
+    );
+  }
+
+  if (!session) {
+    return (
+      <LoginPage onLogin={handleLogin} isSubmitting={authSubmitting} errorMessage={authError} />
+    );
+  }
+
+  if (!userProfile) {
+    return (
+      <main className="absen-shell">
+        <section className="absen-card" aria-label="Profil akun belum diaktifkan">
+          <div className="absen-office-banner">
+            <div className="absen-office-kicker">
+              <span className="absen-office-dot" aria-hidden="true" />
+              <span>Akun Menunggu Aktivasi Peran</span>
+            </div>
+            <h1>{session.user.email}</h1>
+          </div>
+
+          <div className="absen-summary-box">
+            {dataError ? (
+              <p style={{ fontSize: '13px', color: 'var(--status-sick-text)', lineHeight: 1.55 }}>
+                <strong>Gagal membaca profil akun:</strong> {dataError}
+                <br />
+                Pastikan skema SQL <code>supabase/schema.sql</code> sudah dijalankan dan key pada{' '}
+                <code>.env.local</code> benar.
+              </p>
+            ) : (
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                Akun ini sudah login, tetapi belum memiliki baris pada tabel{' '}
+                <code>public.user_profiles</code>. Tambahkan peran <code>manager</code> atau{' '}
+                <code>employee</code> di Supabase SQL Editor (lihat{' '}
+                <code>docs/SUPABASE_SETUP.md</code>).
+              </p>
+            )}
+            <div className="absen-summary-row">
+              <span>User UID</span>
+              <strong style={{ fontSize: '12px' }}>{session.user.id}</strong>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ flex: 1 }}
+              onClick={() => setProfileRetryToken((n) => n + 1)}
+            >
+              Coba Lagi
+            </button>
+            <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={handleSignOut}>
+              Keluar
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  const isManager = userProfile.role === 'manager';
+  const userDisplayName =
+    userProfile.displayName || currentEmployee?.name || session.user.email || 'Pengguna';
+  const userRoleLabel = isManager ? 'Manajer / HR' : currentEmployee?.division || 'Karyawan';
+  const pendingCount = requests.filter((r) => r.status === 'Menunggu').length;
+  const effectiveActivePage =
+    !isManager && activePage !== 'dashboard' && activePage !== 'my-profile'
+      ? 'dashboard'
+      : activePage;
+
   return (
-    <AppShell activePage={activePage} onNavigate={setActivePage} pendingCount={pendingCount}>
-      <div className="page-transition" key={activePage}>
-        {activePage === 'dashboard' && (
-          <DashboardPage
-            employees={employees}
-            attendanceRecords={attendanceRecords}
-            requests={requests}
-            onSaveAttendance={handleSaveAttendance}
-            onNavigate={setActivePage}
-          />
-        )}
+    <AppShell
+      activePage={effectiveActivePage}
+      onNavigate={setActivePage}
+      pendingCount={pendingCount}
+      userRole={userProfile.role}
+      userDisplayName={userDisplayName}
+      userRoleLabel={userRoleLabel}
+      onSignOut={handleSignOut}
+    >
+      {dataError && (
+        <div
+          role="alert"
+          className="panel"
+          style={{
+            borderColor: 'var(--status-sick-border)',
+            background: 'var(--status-sick-bg)',
+            color: 'var(--status-sick-text)',
+            fontSize: '13px',
+          }}
+        >
+          {dataError}
+        </div>
+      )}
 
-        {activePage === 'employees' && (
-          <EmployeePage
-            employees={employees}
-            attendanceRecords={attendanceRecords}
-            requests={requests}
-            onSaveEmployee={handleSaveEmployee}
-            onSaveAttendance={handleSaveAttendance}
-            onSubmitRequest={handleCreateLeaveRequest}
-          />
-        )}
+      {dataLoading && employees.length === 0 ? (
+        <div className="panel">
+          <div className="empty-state">Memuat data dari Supabase...</div>
+        </div>
+      ) : (
+        <div className="page-transition" key={effectiveActivePage}>
+          {isManager ? (
+            <>
+              {effectiveActivePage === 'dashboard' && (
+                <DashboardPage
+                  employees={employees}
+                  attendanceRecords={attendanceRecords}
+                  requests={requests}
+                  onSaveAttendance={handleSaveAttendance}
+                  onNavigate={setActivePage}
+                />
+              )}
 
-        {activePage === 'approvals' && (
-          <ApprovalsPage
-            requests={requests}
-            onDecision={handleApprovalDecision}
-            onSaveEmployee={handleSaveEmployee}
-          />
-        )}
-      </div>
+              {effectiveActivePage === 'employees' && (
+                <EmployeePage
+                  employees={employees}
+                  attendanceRecords={attendanceRecords}
+                  requests={requests}
+                  onSaveEmployee={handleSaveEmployee}
+                  onSaveAttendance={handleSaveAttendance}
+                  onSubmitRequest={handleCreateLeaveRequest}
+                />
+              )}
+
+              {effectiveActivePage === 'approvals' && (
+                <ApprovalsPage
+                  requests={requests}
+                  employees={employees}
+                  attendanceRecords={attendanceRecords}
+                  onDecision={handleApprovalDecision}
+                  onSaveEmployee={handleSaveEmployee}
+                />
+              )}
+            </>
+          ) : (
+            <>
+              {effectiveActivePage === 'dashboard' && (
+                <EmployeeDashboardPage
+                  currentEmployee={currentEmployee}
+                  employees={employees}
+                  attendanceRecords={attendanceRecords}
+                  requests={requests}
+                  onSubmitRequest={handleCreateLeaveRequest}
+                />
+              )}
+
+              {effectiveActivePage === 'my-profile' &&
+                (currentEmployee ? (
+                  <>
+                    <EmployeeProfile
+                      employee={currentEmployee}
+                      attendanceRecords={attendanceRecords}
+                      requests={requests}
+                      onOpenRequestModal={() => setIsMyLeaveModalOpen(true)}
+                    />
+                    {isMyLeaveModalOpen && (
+                      <LeaveRequestModal
+                        key={currentEmployee.id}
+                        isOpen={isMyLeaveModalOpen}
+                        onClose={() => setIsMyLeaveModalOpen(false)}
+                        employees={[currentEmployee]}
+                        defaultEmployeeId={currentEmployee.id}
+                        onSubmitRequest={async (payload) => {
+                          await handleCreateLeaveRequest(payload);
+                          setIsMyLeaveModalOpen(false);
+                        }}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <div className="panel">
+                    <div className="empty-state">
+                      Akun karyawan ini belum dihubungkan ke profil di tabel{' '}
+                      <code>public.employees</code>. Hubungi Manajer/HR.
+                    </div>
+                  </div>
+                ))}
+            </>
+          )}
+        </div>
+      )}
 
       {toastMessage && (
         <div className="toast" role="status" aria-live="polite">

@@ -5,40 +5,48 @@ import {
   ClockIcon,
 } from '../../components/common/Icons.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
+import { formatFullDateId, getTodayIso } from '../../services/attendanceService.js';
 import {
-  formatFullDateId,
-  getTodayIso,
-  loadRememberedEmployeeName,
-  saveRememberedEmployeeName,
-} from '../../services/attendanceService.js';
-import {
-  SHIFT_OPTIONS,
   formatTimeHHMM,
   getCheckoutAvailability,
-  getShiftById,
+  getShiftByCode,
+  getShiftsForOffice,
   resolveOfficeFromLocation,
 } from './shiftConfig.js';
 
 function formatDisplayTime(hhmm) {
   if (!hhmm) return '-';
-  return hhmm.replace(':', '.');
+  return String(hhmm).replace(':', '.');
 }
 
 export default function AbsenPage({
-  employees,
+  session,
+  userProfile,
+  currentEmployee,
+  offices,
+  officeShifts,
   attendanceRecords,
+  onLogin,
+  authSubmitting = false,
+  authError = '',
   onCheckIn,
   onCheckOut,
   onOpenDashboard,
+  onSignOut,
 }) {
-  const officeName = resolveOfficeFromLocation();
+  const office = resolveOfficeFromLocation(
+    typeof window !== 'undefined' ? window.location.search : '',
+    offices
+  );
   const todayIso = getTodayIso();
 
   const [now, setNow] = useState(() => new Date());
-  const [employeeName, setEmployeeName] = useState(() => loadRememberedEmployeeName());
-  const [shiftId, setShiftId] = useState('');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [shiftCode, setShiftCode] = useState('');
+  const [submittingAction, setSubmittingAction] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [errors, setErrors] = useState({});
-  const [isSwitchingEmployee, setIsSwitchingEmployee] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -47,109 +55,204 @@ export default function AbsenPage({
     return () => clearInterval(timer);
   }, []);
 
-  const normalizedName = employeeName.trim().toLowerCase();
-  const matchedEmployee = employees.find(
-    (emp) => String(emp.name || '').trim().toLowerCase() === normalizedName
-  );
+  const availableShifts = office ? getShiftsForOffice(office.id, officeShifts) : [];
 
-  const todayRecord = normalizedName
+  const todayRecord = currentEmployee
     ? attendanceRecords.find(
         (item) =>
           item.date === todayIso &&
+          item.employeeId === currentEmployee.id &&
           item.status === 'Hadir' &&
-          Boolean(item.checkInTime) &&
-          (String(item.employeeName || '').trim().toLowerCase() === normalizedName ||
-            (matchedEmployee && item.employeeId === matchedEmployee.id))
+          Boolean(item.checkInTime)
       )
     : null;
 
-  const handleSubmitCheckIn = (event) => {
+  const handleLoginSubmit = async (event) => {
     event.preventDefault();
+    setActionError('');
+    await onLogin?.({ email: loginEmail.trim(), password: loginPassword });
+  };
+
+  const handleSubmitCheckIn = async (event) => {
+    event.preventDefault();
+    if (!office || !currentEmployee || submittingAction) return;
+
     const nextErrors = {};
-    const trimmedName = employeeName.trim();
-
-    if (!trimmedName) {
-      nextErrors.employeeName = 'Nama karyawan wajib diisi.';
+    if (!shiftCode) {
+      nextErrors.shiftCode = 'Pilih shift terlebih dahulu.';
     }
-    if (!shiftId) {
-      nextErrors.shiftId = 'Pilih shift terlebih dahulu.';
-    }
-
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    saveRememberedEmployeeName(trimmedName);
-    setIsSwitchingEmployee(false);
-    onCheckIn({
-      employeeName: trimmedName,
-      shiftId,
-      office: officeName,
-    });
+    const selectedShift = getShiftByCode(office.id, shiftCode, officeShifts);
+    if (!selectedShift) {
+      setErrors({ shiftCode: 'Shift tidak tersedia untuk kantor ini.' });
+      return;
+    }
+
+    setSubmittingAction(true);
+    setActionError('');
+    try {
+      await onCheckIn({
+        employeeId: currentEmployee.id,
+        employeeName: currentEmployee.name,
+        officeId: office.id,
+        officeName: office.name,
+        shiftCode: selectedShift.code,
+        shiftLabel: selectedShift.label,
+      });
+    } catch (err) {
+      setActionError(err?.message || 'Gagal mencatat check-in.');
+    } finally {
+      setSubmittingAction(false);
+    }
   };
 
-  const handleSwitchEmployee = () => {
-    setIsSwitchingEmployee(true);
-    setShiftId('');
-    setErrors({});
+  const handleCheckOutClick = async () => {
+    if (!todayRecord || submittingAction) return;
+    setSubmittingAction(true);
+    setActionError('');
+    try {
+      await onCheckOut({
+        recordId: todayRecord.id,
+        employeeId: todayRecord.employeeId,
+        date: todayRecord.date,
+      });
+    } catch (err) {
+      setActionError(err?.message || 'Gagal mencatat check-out.');
+    } finally {
+      setSubmittingAction(false);
+    }
   };
 
-  const renderCheckInForm = () => (
-    <form className="absen-form" onSubmit={handleSubmitCheckIn} noValidate>
-      <div className="form-field">
-        <label htmlFor="absen-employee-name">Nama Karyawan *</label>
-        <input
-          id="absen-employee-name"
-          type="text"
-          list="absen-employee-list"
-          placeholder="Masukkan nama lengkap Anda"
-          value={employeeName}
-          onChange={(e) => {
-            setEmployeeName(e.target.value);
-            setIsSwitchingEmployee(false);
-            setErrors((prev) => ({ ...prev, employeeName: undefined }));
-          }}
-        />
-        <datalist id="absen-employee-list">
-          {employees.map((emp) => (
-            <option key={emp.id} value={emp.name} />
-          ))}
-        </datalist>
-        {errors.employeeName && <div className="field-error">{errors.employeeName}</div>}
-        <p className="absen-helper-note">
-          Nama akan diingat otomatis pada perangkat ini untuk absensi berikutnya.
+  const renderUnknownOffice = () => (
+    <div className="absen-stage">
+      <div className="absen-summary-box">
+        <strong style={{ fontSize: '15px', color: 'var(--text-primary)' }}>
+          QR Kantor Tidak Dikenali
+        </strong>
+        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+          Silakan scan ulang QR resmi kantor (Tanah Lot 1, Tanah Lot 2, Sanur, Tanjung Benoa, KS
+          Square, atau Semat) yang memiliki parameter <code>?kantor=...</code>.
         </p>
+      </div>
+    </div>
+  );
+
+  const renderLoginPrompt = () => (
+    <form className="absen-form" onSubmit={handleLoginSubmit} noValidate>
+      <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+        Masuk dengan akun karyawan Anda untuk mencatat check-in di <strong>{office.name}</strong>.
+      </p>
+
+      <div className="form-field">
+        <label htmlFor="absen-login-email">Email Akun *</label>
+        <input
+          id="absen-login-email"
+          type="email"
+          autoComplete="email"
+          placeholder="nama@perusahaan.com"
+          value={loginEmail}
+          onChange={(e) => setLoginEmail(e.target.value)}
+          required
+        />
       </div>
 
       <div className="form-field">
-        <label htmlFor="absen-shift-select">Shift *</label>
+        <label htmlFor="absen-login-password">Password *</label>
+        <input
+          id="absen-login-password"
+          type="password"
+          autoComplete="current-password"
+          placeholder="Masukkan password"
+          value={loginPassword}
+          onChange={(e) => setLoginPassword(e.target.value)}
+          required
+        />
+      </div>
+
+      {authError && <div className="field-error" style={{ marginBottom: '12px' }}>{authError}</div>}
+
+      <button type="submit" className="btn btn-primary absen-submit-btn" disabled={authSubmitting}>
+        {authSubmitting ? 'Memproses...' : 'Masuk & Lanjutkan'}
+      </button>
+    </form>
+  );
+
+  const renderUnlinkedAccount = () => (
+    <div className="absen-stage">
+      <div className="absen-summary-box">
+        <strong style={{ fontSize: '15px', color: 'var(--text-primary)' }}>
+          Akun Belum Terhubung ke Profil Karyawan
+        </strong>
+        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+          Akun <strong>{session?.user?.email}</strong> ({userProfile?.role || 'tanpa profil'})
+          belum dihubungkan ke data karyawan di <code>public.user_profiles</code>. Hubungi
+          Manajer/HR untuk menghubungkan profil karyawan Anda.
+        </p>
+      </div>
+    </div>
+  );
+
+  const renderCheckInForm = () => (
+    <form className="absen-form" onSubmit={handleSubmitCheckIn} noValidate>
+      <div className="absen-summary-box" style={{ marginBottom: '14px' }}>
+        <div className="absen-summary-row">
+          <span>Nama Karyawan</span>
+          <strong>{currentEmployee.name}</strong>
+        </div>
+        <div className="absen-summary-row">
+          <span>Divisi</span>
+          <strong>{currentEmployee.division}</strong>
+        </div>
+      </div>
+
+      <div className="form-field">
+        <label htmlFor="absen-shift-select">Shift ({office.name}) *</label>
         <select
           id="absen-shift-select"
-          value={shiftId}
+          value={shiftCode}
           onChange={(e) => {
-            setShiftId(e.target.value);
-            setErrors((prev) => ({ ...prev, shiftId: undefined }));
+            setShiftCode(e.target.value);
+            setErrors((prev) => ({ ...prev, shiftCode: undefined }));
           }}
         >
           <option value="">Pilih shift...</option>
-          {SHIFT_OPTIONS.map((shift) => (
+          {availableShifts.map((shift) => (
             <option key={shift.id} value={shift.id}>
               {shift.label}
             </option>
           ))}
         </select>
-        {errors.shiftId && <div className="field-error">{errors.shiftId}</div>}
+        {errors.shiftCode && <div className="field-error">{errors.shiftCode}</div>}
       </div>
 
-      <button type="submit" className="btn btn-primary absen-submit-btn">
-        Check-in
+      {actionError && (
+        <div className="field-error" style={{ marginBottom: '12px' }}>
+          {actionError}
+        </div>
+      )}
+
+      <button
+        type="submit"
+        className="btn btn-primary absen-submit-btn"
+        disabled={submittingAction}
+      >
+        {submittingAction ? 'Menyimpan...' : 'Check-in'}
       </button>
     </form>
   );
 
   const renderCheckoutStage = () => {
-    const activeShift = getShiftById(todayRecord.shiftId);
-    const shiftDisplay = todayRecord.shiftLabel || activeShift?.label || todayRecord.shiftId;
-    const availability = getCheckoutAvailability(todayRecord.shiftId, now);
+    const targetOfficeId = todayRecord.officeId || office.id;
+    const shiftObj = getShiftByCode(targetOfficeId, todayRecord.shiftId, officeShifts);
+    const shiftDisplay = todayRecord.shiftLabel || shiftObj?.label || todayRecord.shiftId || '-';
+    const availability = getCheckoutAvailability(
+      shiftObj || todayRecord.shiftId,
+      now,
+      targetOfficeId,
+      officeShifts
+    );
 
     return (
       <div className="absen-stage">
@@ -168,7 +271,7 @@ export default function AbsenPage({
           </div>
           <div className="absen-summary-row">
             <span>Lokasi Kantor</span>
-            <strong>{todayRecord.office || officeName}</strong>
+            <strong>{todayRecord.office || office.name}</strong>
           </div>
           <div className="absen-summary-row">
             <span>Tanggal</span>
@@ -184,45 +287,38 @@ export default function AbsenPage({
           </div>
         </div>
 
+        {actionError && <div className="field-error">{actionError}</div>}
+
         <div className="absen-checkout-actions">
           <button
             type="button"
-            disabled={!availability.canCheckout}
+            disabled={!availability.canCheckout || submittingAction}
             className={`btn absen-checkout-btn ${
               availability.canCheckout
                 ? 'absen-checkout-btn--ready'
                 : 'absen-checkout-btn--locked'
             }`}
-            onClick={() =>
-              onCheckOut({
-                recordId: todayRecord.id,
-                employeeId: todayRecord.employeeId,
-                date: todayRecord.date,
-              })
-            }
+            onClick={handleCheckOutClick}
           >
-            {availability.canCheckout ? 'Check-out Sekarang' : 'Check-out (Terkunci)'}
+            {submittingAction
+              ? 'Menyimpan...'
+              : availability.canCheckout
+                ? 'Check-out Sekarang'
+                : 'Check-out (Terkunci)'}
           </button>
 
           <p className="absen-checkout-status" role="status" aria-live="polite">
             {availability.message}
           </p>
         </div>
-
-        <button
-          type="button"
-          className="btn btn-sm absen-switch-btn"
-          onClick={handleSwitchEmployee}
-        >
-          Ganti Nama Karyawan
-        </button>
       </div>
     );
   };
 
   const renderCompletedStage = () => {
-    const activeShift = getShiftById(todayRecord.shiftId);
-    const shiftDisplay = todayRecord.shiftLabel || activeShift?.label || todayRecord.shiftId;
+    const targetOfficeId = todayRecord.officeId || office.id;
+    const shiftObj = getShiftByCode(targetOfficeId, todayRecord.shiftId, officeShifts);
+    const shiftDisplay = todayRecord.shiftLabel || shiftObj?.label || todayRecord.shiftId || '-';
 
     return (
       <div className="absen-stage">
@@ -241,7 +337,7 @@ export default function AbsenPage({
           </div>
           <div className="absen-summary-row">
             <span>Kantor</span>
-            <strong>{todayRecord.office || officeName}</strong>
+            <strong>{todayRecord.office || office.name}</strong>
           </div>
           <div className="absen-summary-row">
             <span>Shift</span>
@@ -260,14 +356,6 @@ export default function AbsenPage({
             <strong>{formatDisplayTime(todayRecord.checkOutTime)}</strong>
           </div>
         </div>
-
-        <button
-          type="button"
-          className="btn absen-switch-btn"
-          onClick={handleSwitchEmployee}
-        >
-          Absen Karyawan Lain
-        </button>
       </div>
     );
   };
@@ -280,35 +368,57 @@ export default function AbsenPage({
             <span className="absen-office-dot" aria-hidden="true" />
             <span>Lokasi Terdeteksi dari QR</span>
           </div>
-          <h1>{officeName}</h1>
+          <h1>{office ? office.name : 'Lokasi Belum Terdeteksi'}</h1>
         </div>
 
         <div className="absen-meta-row">
-          <span className="absen-meta-item">
+          <span className="absen-meta-item absen-meta-date">
             <CalendarIcon />
             <span>{formatFullDateId(todayIso)}</span>
           </span>
-          <span className="absen-meta-item">
+          <span className="absen-meta-item absen-meta-clock">
             <ClockIcon />
             <strong>{formatDisplayTime(formatTimeHHMM(now))}</strong>
           </span>
         </div>
 
-        {!isSwitchingEmployee && todayRecord && todayRecord.checkOutTime
-          ? renderCompletedStage()
-          : !isSwitchingEmployee && todayRecord
-            ? renderCheckoutStage()
-            : renderCheckInForm()}
+        {!office
+          ? renderUnknownOffice()
+          : !session
+            ? renderLoginPrompt()
+            : !currentEmployee
+              ? renderUnlinkedAccount()
+              : todayRecord && todayRecord.checkOutTime
+                ? renderCompletedStage()
+                : todayRecord
+                  ? renderCheckoutStage()
+                  : renderCheckInForm()}
 
         <footer className="absen-footer">
           <p className="absen-footer-note">
-            Nama yang diingat hanya untuk kemudahan demo di browser ini (bukan verifikasi
-            identitas). Data absensi tersimpan lokal pada browser/perangkat ini dan belum
-            tersinkron lintas perangkat.
+            Terhubung ke database Supabase secara realtime. Status kehadiran langsung diperbarui di
+            Dashboard.
           </p>
-          <button type="button" className="btn btn-sm" onClick={onOpenDashboard}>
-            Buka Dashboard
-          </button>
+          <div style={{ display: 'flex', gap: '8px', width: '100%', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm absen-dashboard-btn"
+              style={{ flex: 1 }}
+              onClick={onOpenDashboard}
+            >
+              Buka Dashboard
+            </button>
+            {session && onSignOut && (
+              <button
+                type="button"
+                className="btn btn-sm absen-dashboard-btn"
+                style={{ flex: 1 }}
+                onClick={onSignOut}
+              >
+                Keluar
+              </button>
+            )}
+          </div>
         </footer>
       </section>
     </main>

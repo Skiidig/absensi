@@ -76,7 +76,7 @@ export default function EmployeeFormModal({
 
     const trimmedName = name.trim();
     onSaveEmployee({
-      id: employee?.id || `emp-${Date.now()}`,
+      id: employee?.id || null,
       name: trimmedName,
       initials: getInitials(trimmedName),
       role: role.trim(),

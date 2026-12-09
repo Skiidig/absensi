@@ -85,7 +85,7 @@ export default function EmployeePage({
           <div className="page-header">
             <div>
               <h1>Karyawan</h1>
-              <p>Direktori karyawan, jadwal kerja mingguan, dan rincian kehadiran (tersimpan lokal)</p>
+              <p>Direktori karyawan, jadwal kerja mingguan, dan rincian kehadiran (tersinkron dengan Supabase)</p>
             </div>
             <div className="page-header-actions">
               <button
@@ -139,7 +139,7 @@ export default function EmployeePage({
                     <th>Kontak</th>
                     <th>Jadwal Kerja</th>
                     <th>Sisa Cuti</th>
-                    <th>Status Hari Ini (09:00)</th>
+                    <th>Status Hari Ini</th>
                     <th>Aksi</th>
                   </tr>
                 </thead>

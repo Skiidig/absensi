@@ -1,13 +1,174 @@
 import { useState } from 'react';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import { PlusIcon, SearchIcon } from '../../components/common/Icons.jsx';
-import { countDurationDays, formatShortDateId } from '../../services/attendanceService.js';
+import {
+  countDurationDays,
+  formatShortDateId,
+  getRecapPeriodDays,
+  getTodayIso,
+  parseIsoDate,
+} from '../../services/attendanceService.js';
 import EmployeeFormModal from '../employees/EmployeeFormModal.jsx';
 import ApprovalDetailModal from './ApprovalDetailModal.jsx';
 
 const TABS = ['Menunggu', 'Disetujui', 'Ditolak'];
 
-export default function ApprovalsPage({ requests, onDecision, onSaveEmployee }) {
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const EN_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function formatExcelDate(isoDate) {
+  const dateObj = parseIsoDate(isoDate);
+  const day = String(dateObj.getDate()).padStart(2, '0');
+  const month = EN_MONTHS[dateObj.getMonth()];
+  const year = dateObj.getFullYear();
+  return `${day}-${month}-${year}`;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function resolveExportCell(employee, day, requests, attendanceRecords) {
+  const normalizedName = String(employee.name || '').trim().toLowerCase();
+
+  const record = attendanceRecords.find(
+    (item) =>
+      item.date === day.iso &&
+      (item.employeeId === employee.id ||
+        (normalizedName &&
+          String(item.employeeName || '').trim().toLowerCase() === normalizedName))
+  );
+
+  if (record) {
+    const rawShift = String(record.shiftId || record.shiftLabel || '').trim().toLowerCase();
+    if (rawShift) {
+      if (rawShift === 'pagi-sore' || (rawShift.includes('pagi') && rawShift.includes('sore'))) {
+        return { text: 'PAGI-SORE', bg: '#FFC000', color: '#000000' };
+      }
+      if (rawShift.includes('mid')) {
+        return { text: 'MID', bg: '#FFFFFF', color: '#000000' };
+      }
+      if (rawShift.includes('sore')) {
+        return { text: 'SORE', bg: '#FFFFFF', color: '#000000' };
+      }
+      if (rawShift.includes('pagi')) {
+        return { text: 'PAGI', bg: '#FFFFFF', color: '#000000' };
+      }
+    }
+
+    if (record.status === 'Cuti') return { text: 'CUTI', bg: '#FCE4D6', color: '#000000' };
+    if (record.status === 'Sakit') return { text: 'SAKIT', bg: '#FADBD8', color: '#000000' };
+    if (record.status === 'Izin') return { text: 'IZIN', bg: '#FCE4D6', color: '#000000' };
+    if (record.status === 'Tidak Hadir') return { text: 'ALPHA', bg: '#FF0000', color: '#000000' };
+    if (record.status === 'Hadir') return { text: 'HADIR', bg: '#E2EFDA', color: '#000000' };
+    if (record.status === 'Terlambat') return { text: 'TERLAMBAT', bg: '#FFF2CC', color: '#000000' };
+  }
+
+  const approvedReq = requests.find(
+    (req) =>
+      req.status === 'Disetujui' &&
+      day.iso >= req.startDate &&
+      day.iso <= req.endDate &&
+      (req.employeeId === employee.id ||
+        (normalizedName &&
+          String(req.employeeName || '').trim().toLowerCase() === normalizedName))
+  );
+
+  if (approvedReq) {
+    if (approvedReq.type === 'Izin Sakit') {
+      return { text: 'SAKIT', bg: '#FADBD8', color: '#000000' };
+    }
+    return { text: 'CUTI', bg: '#FCE4D6', color: '#000000' };
+  }
+
+  if (Array.isArray(employee.offWeekdays) && employee.offWeekdays.includes(day.weekdayIndex)) {
+    return { text: 'OFF', bg: '#FF0000', color: '#000000' };
+  }
+
+  return { text: '', bg: '#FFFFFF', color: '#000000' };
+}
+
+function buildExcelHtml(days, employees, requests, attendanceRecords) {
+  const periodStartLabel = formatExcelDate(days[0].iso);
+  const borderStyle = 'border:1px solid #000000;';
+  const baseCell = `${borderStyle} padding:5px 8px; font-family:Calibri, Arial, sans-serif; font-size:11pt; text-align:center; vertical-align:middle;`;
+
+  const empHeaders = employees
+    .map(
+      (emp) =>
+        `<th style="${baseCell} background-color:#FFF2CC; color:#000000; font-weight:700; min-width:96px;">${escapeHtml(
+          String(emp.name || '').toUpperCase()
+        )}</th>`
+    )
+    .join('');
+
+  const dataRows = days
+    .map((day) => {
+      const dateStr = formatExcelDate(day.iso);
+      const dayName = EN_WEEKDAYS[day.weekdayIndex] || '';
+
+      const empCells = employees
+        .map((emp) => {
+          const cell = resolveExportCell(emp, day, requests, attendanceRecords);
+          const weight = cell.text ? 'font-weight:600;' : '';
+          return `<td style="${baseCell} background-color:${cell.bg}; color:${cell.color}; ${weight}">${escapeHtml(
+            cell.text
+          )}</td>`;
+        })
+        .join('');
+
+      return (
+        `<tr>` +
+        `<td style="${baseCell} background-color:#FFFFFF; color:#000000; mso-number-format:'\\@';">${escapeHtml(
+          dateStr
+        )}</td>` +
+        `<td style="${baseCell} background-color:#FFFFFF; color:#000000;">${escapeHtml(dayName)}</td>` +
+        `${empCells}` +
+        `</tr>`
+      );
+    })
+    .join('');
+
+  return `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="UTF-8" />
+<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Rekap Absensi</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+</head>
+<body>
+<table style="border-collapse:collapse;">
+  <thead>
+    <tr>
+      <th style="${baseCell} background-color:#FFF200; color:#000000; font-weight:700; mso-number-format:'\\@';">${escapeHtml(
+        periodStartLabel
+      )}</th>
+    </tr>
+    <tr>
+      <th style="${baseCell} background-color:#D9D9D9; color:#000000; font-weight:700; min-width:104px;">DATE</th>
+      <th style="${baseCell} background-color:#D9EAD3; color:#000000; font-weight:700; min-width:104px;">DAY</th>
+      ${empHeaders}
+    </tr>
+  </thead>
+  <tbody>
+    ${dataRows}
+  </tbody>
+</table>
+</body>
+</html>`;
+}
+
+export default function ApprovalsPage({
+  requests,
+  employees = [],
+  attendanceRecords = [],
+  onDecision,
+  onSaveEmployee,
+}) {
   const [activeTab, setActiveTab] = useState('Menunggu');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRequestId, setSelectedRequestId] = useState(null);
@@ -41,12 +202,52 @@ export default function ApprovalsPage({ requests, onDecision, onSaveEmployee }) 
     setIsEmployeeFormOpen(false);
   };
 
+  const handleExportXls = () => {
+    const employeeMap = new Map();
+    employees.forEach((emp) => {
+      const key = emp.id || String(emp.name || '').trim().toLowerCase();
+      if (key) employeeMap.set(key, emp);
+    });
+
+    requests.forEach((req) => {
+      const normalizedReqName = String(req.employeeName || '').trim().toLowerCase();
+      const exists = Array.from(employeeMap.values()).some(
+        (emp) =>
+          emp.id === req.employeeId ||
+          (normalizedReqName && String(emp.name || '').trim().toLowerCase() === normalizedReqName)
+      );
+      if (!exists && req.employeeName) {
+        employeeMap.set(req.employeeId || normalizedReqName, {
+          id: req.employeeId || normalizedReqName,
+          name: req.employeeName,
+          offWeekdays: [],
+        });
+      }
+    });
+
+    const exportEmployees = Array.from(employeeMap.values());
+    const days = getRecapPeriodDays(getTodayIso());
+    const html = buildExcelHtml(days, exportEmployees, requests, attendanceRecords);
+    const blob = new Blob(['\uFEFF' + html], {
+      type: 'application/vnd.ms-excel;charset=utf-8;',
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `rekap-absensi-${formatExcelDate(days[0].iso)}.xls`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <>
       <div className="page-header">
         <div>
           <h1>Persetujuan HR</h1>
-          <p>Tinjau pengajuan cuti dan izin sakit karyawan (penyimpanan lokal browser)</p>
+          <p>Tinjau pengajuan cuti dan izin sakit karyawan (tersinkron dengan Supabase)</p>
         </div>
         <div className="page-header-actions">
           <button
@@ -56,6 +257,13 @@ export default function ApprovalsPage({ requests, onDecision, onSaveEmployee }) 
           >
             <PlusIcon />
             <span>Tambah Karyawan</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleExportXls}
+          >
+            Ekspor .xls
           </button>
         </div>
       </div>

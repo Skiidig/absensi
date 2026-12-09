@@ -1,47 +1,112 @@
-export const DEFAULT_OFFICE = {
-  id: 'canggu',
-  name: 'Kantor Canggu',
+export const OFFICE_LIST = [
+  { id: 'tanah-lot-1', name: 'Tanah Lot 1' },
+  { id: 'tanah-lot-2', name: 'Tanah Lot 2' },
+  { id: 'sanur', name: 'Sanur' },
+  { id: 'tanjung-benoa', name: 'Tanjung Benoa' },
+  { id: 'ks-square', name: 'KS Square' },
+  { id: 'semat', name: 'Semat' },
+];
+
+export const OFFICE_SHIFTS_BY_OFFICE = {
+  'tanah-lot-1': [
+    { id: 'pagi', code: 'pagi', label: 'Pagi (08.00–16.00)', startTime: '08:00', checkoutTime: '16:00' },
+    { id: 'sore', code: 'sore', label: 'Sore (11.00–19.00)', startTime: '11:00', checkoutTime: '19:00' },
+  ],
+  'tanah-lot-2': [
+    { id: 'sore', code: 'sore', label: 'Sore (11.00–16.00)', startTime: '11:00', checkoutTime: '16:00' },
+  ],
+  sanur: [
+    { id: 'pagi', code: 'pagi', label: 'Pagi (07.00–15.00)', startTime: '07:00', checkoutTime: '15:00' },
+  ],
+  'tanjung-benoa': [
+    { id: 'pagi', code: 'pagi', label: 'Pagi (08.00–16.00)', startTime: '08:00', checkoutTime: '16:00' },
+    { id: 'sore', code: 'sore', label: 'Sore (15.00–23.00)', startTime: '15:00', checkoutTime: '23:00' },
+    {
+      id: 'pagi-sore',
+      code: 'pagi-sore',
+      label: 'Pagi dan Sore (08.00–23.00)',
+      startTime: '08:00',
+      checkoutTime: '23:00',
+    },
+  ],
+  'ks-square': [
+    { id: 'pagi', code: 'pagi', label: 'Pagi (08.00–16.00)', startTime: '08:00', checkoutTime: '16:00' },
+    { id: 'sore', code: 'sore', label: 'Sore (15.00–22.00)', startTime: '15:00', checkoutTime: '22:00' },
+    {
+      id: 'pagi-sore',
+      code: 'pagi-sore',
+      label: 'Pagi dan Sore (08.00–22.00)',
+      startTime: '08:00',
+      checkoutTime: '22:00',
+    },
+  ],
+  semat: [
+    { id: 'pagi', code: 'pagi', label: 'Pagi (08.00–16.00)', startTime: '08:00', checkoutTime: '16:00' },
+    { id: 'mid', code: 'mid', label: 'Mid (10.00–18.00)', startTime: '10:00', checkoutTime: '18:00' },
+    { id: 'sore', code: 'sore', label: 'Sore (15.00–22.00)', startTime: '15:00', checkoutTime: '22:00' },
+    {
+      id: 'pagi-sore',
+      code: 'pagi-sore',
+      label: 'Pagi dan Sore (08.00–22.00)',
+      startTime: '08:00',
+      checkoutTime: '22:00',
+    },
+  ],
 };
 
-export const OFFICE_MAP = {
-  canggu: 'Kantor Canggu',
-};
+function normalizeOfficeToken(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-');
+}
 
-export function resolveOfficeFromLocation(search = typeof window !== 'undefined' ? window.location.search : '') {
+export function resolveOfficeFromLocation(
+  search = typeof window !== 'undefined' ? window.location.search : '',
+  offices = OFFICE_LIST
+) {
   try {
     const params = new URLSearchParams(search);
     const raw = (params.get('kantor') || params.get('office') || '').trim();
-    if (!raw) return DEFAULT_OFFICE.name;
-    const mapped = OFFICE_MAP[raw.toLowerCase()];
-    return mapped || raw;
+    if (!raw) return null;
+
+    const targetToken = normalizeOfficeToken(raw);
+    const list = Array.isArray(offices) && offices.length > 0 ? offices : OFFICE_LIST;
+    return (
+      list.find(
+        (office) =>
+          normalizeOfficeToken(office.id) === targetToken ||
+          normalizeOfficeToken(office.name) === targetToken
+      ) || null
+    );
   } catch {
-    return DEFAULT_OFFICE.name;
+    return null;
   }
 }
 
-export const SHIFT_OPTIONS = [
-  {
-    id: 'pagi',
-    label: 'Pagi (08.00–16.00)',
-    startTime: '08:00',
-    checkoutTime: '16:00', // Format HH:MM (24 jam)
-  },
-  {
-    id: 'sore',
-    label: 'Sore',
-    startTime: null, // Belum ditentukan — lengkapi saat aturan shift ditetapkan
-    checkoutTime: null,
-  },
-  {
-    id: 'pagi-sore',
-    label: 'Pagi dan Sore',
-    startTime: null, // Belum ditentukan — lengkapi saat aturan shift ditetapkan
-    checkoutTime: null,
-  },
-];
+export function getShiftsForOffice(officeId, dbShifts = []) {
+  if (!officeId) return [];
+  const matchingDbShifts = Array.isArray(dbShifts)
+    ? dbShifts.filter((shift) => shift.officeId === officeId)
+    : [];
 
-export function getShiftById(shiftId) {
-  return SHIFT_OPTIONS.find((shift) => shift.id === shiftId) || null;
+  if (matchingDbShifts.length > 0) {
+    return matchingDbShifts.map((shift) => ({
+      id: shift.shiftCode,
+      code: shift.shiftCode,
+      label: shift.label,
+      startTime: String(shift.startTime || '').slice(0, 5),
+      checkoutTime: String(shift.endTime || '').slice(0, 5),
+    }));
+  }
+
+  return OFFICE_SHIFTS_BY_OFFICE[officeId] || [];
+}
+
+export function getShiftByCode(officeId, shiftCode, dbShifts = []) {
+  if (!officeId || !shiftCode) return null;
+  const shifts = getShiftsForOffice(officeId, dbShifts);
+  return shifts.find((shift) => shift.id === shiftCode || shift.code === shiftCode) || null;
 }
 
 export function formatTimeHHMM(dateObj = new Date()) {
@@ -50,14 +115,18 @@ export function formatTimeHHMM(dateObj = new Date()) {
   return `${h}:${m}`;
 }
 
-export function getCheckoutAvailability(shiftId, nowDate = new Date()) {
-  const shift = getShiftById(shiftId);
-  if (!shift || shift.checkoutTime === null) {
+export function getCheckoutAvailability(shiftOrCode, nowDate = new Date(), officeId = null, dbShifts = []) {
+  const shift =
+    shiftOrCode && typeof shiftOrCode === 'object'
+      ? shiftOrCode
+      : getShiftByCode(officeId, shiftOrCode, dbShifts);
+
+  if (!shift || !shift.checkoutTime) {
     return {
       canCheckout: false,
       reason: 'schedule_pending',
       checkoutTime: null,
-      message: 'Waktu check-out untuk shift ini belum ditentukan.',
+      message: 'Jadwal check-out untuk shift ini tidak tersedia.',
     };
   }
 

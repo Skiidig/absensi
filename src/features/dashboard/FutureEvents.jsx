@@ -12,9 +12,11 @@ export default function FutureEvents({ requests, onOpenApprovals }) {
           <h2>Future Events</h2>
           <p>Jadwal dan pengajuan cuti maupun izin sakit karyawan</p>
         </div>
-        <button type="button" className="btn btn-sm" onClick={onOpenApprovals}>
-          Lihat Persetujuan HR
-        </button>
+        {onOpenApprovals && (
+          <button type="button" className="btn btn-sm" onClick={onOpenApprovals}>
+            Lihat Persetujuan HR
+          </button>
+        )}
       </div>
 
       {sortedRequests.length === 0 ? (

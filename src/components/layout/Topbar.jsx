@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { getInitials } from '../../services/attendanceService.js';
 import {
   ApprovalsIcon,
   CloseIcon,
@@ -7,15 +8,30 @@ import {
   MenuIcon,
 } from '../common/Icons.jsx';
 
-const TOP_NAV = [
+const MANAGER_TOP_NAV = [
   { id: 'dashboard', label: 'Dashboard', icon: DashboardIcon },
   { id: 'employees', label: 'Karyawan', icon: EmployeesIcon },
   { id: 'approvals', label: 'Persetujuan HR', icon: ApprovalsIcon },
 ];
 
-export default function Topbar({ activePage, onNavigate, pendingCount }) {
+const EMPLOYEE_TOP_NAV = [
+  { id: 'dashboard', label: 'Dashboard', icon: DashboardIcon },
+  { id: 'my-profile', label: 'Profil Saya', icon: EmployeesIcon },
+];
+
+export default function Topbar({
+  activePage,
+  onNavigate,
+  pendingCount,
+  userRole = 'manager',
+  userDisplayName = 'Admin HR',
+  userRoleLabel = 'Manajer / HR',
+  onSignOut,
+}) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const topbarRef = useRef(null);
+  const topNav = userRole === 'employee' ? EMPLOYEE_TOP_NAV : MANAGER_TOP_NAV;
+  const initials = getInitials(userDisplayName || 'HR');
 
   useEffect(() => {
     if (!isMenuOpen) return undefined;
@@ -49,7 +65,7 @@ export default function Topbar({ activePage, onNavigate, pendingCount }) {
   return (
     <header className="topbar" ref={topbarRef}>
       <nav className="topbar-nav" aria-label="Menu utama">
-        {TOP_NAV.map((item) => {
+        {topNav.map((item) => {
           const Icon = item.icon;
           const isActive = activePage === item.id;
           return (
@@ -73,13 +89,19 @@ export default function Topbar({ activePage, onNavigate, pendingCount }) {
       <div className="topbar-meta">
         <div className="user-chip">
           <div className="avatar-circle" aria-hidden="true">
-            HR
+            {initials}
           </div>
           <div className="user-chip-text">
-            <strong>Admin HR</strong>
-            <span>Mode Lokal Browser</span>
+            <strong>{userDisplayName}</strong>
+            <span>{userRoleLabel}</span>
           </div>
         </div>
+
+        {onSignOut && (
+          <button type="button" className="btn btn-sm" onClick={onSignOut}>
+            Keluar
+          </button>
+        )}
 
         <button
           type="button"
@@ -95,7 +117,7 @@ export default function Topbar({ activePage, onNavigate, pendingCount }) {
 
       {isMenuOpen && (
         <nav id="mobile-nav-menu" className="mobile-menu" aria-label="Menu navigasi mobile">
-          {TOP_NAV.map((item) => {
+          {topNav.map((item) => {
             const Icon = item.icon;
             const isActive = activePage === item.id;
             return (
@@ -114,6 +136,18 @@ export default function Topbar({ activePage, onNavigate, pendingCount }) {
               </button>
             );
           })}
+          {onSignOut && (
+            <button
+              type="button"
+              className="mobile-menu-item"
+              onClick={() => {
+                setIsMenuOpen(false);
+                onSignOut();
+              }}
+            >
+              <span>Keluar</span>
+            </button>
+          )}
         </nav>
       )}
     </header>

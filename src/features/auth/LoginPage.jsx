@@ -179,7 +179,9 @@ function CalendarIllustration() {
   );
 }
 
-export default function LoginPage() {
+export default function LoginPage({ onLogin, isSubmitting = false, errorMessage = '' }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
@@ -189,6 +191,12 @@ export default function LoginPage() {
       document.title = previousTitle;
     };
   }, []);
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+    onLogin?.({ email: email.trim(), password });
+  };
 
   return (
     <main className="login-page">
@@ -222,7 +230,7 @@ export default function LoginPage() {
               </p>
             </div>
 
-            <form className="login-form" onSubmit={(event) => event.preventDefault()}>
+            <form className="login-form" onSubmit={handleSubmit}>
               <div className="login-field">
                 <label htmlFor="login-email">Email</label>
                 <input
@@ -231,6 +239,8 @@ export default function LoginPage() {
                   type="email"
                   autoComplete="email"
                   placeholder="name@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   required
                 />
               </div>
@@ -244,6 +254,8 @@ export default function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     required
                   />
                   <button
@@ -258,8 +270,25 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <button type="submit" className="login-submit">
-                Continue
+              {errorMessage && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    background: 'var(--status-sick-bg)',
+                    border: '1px solid var(--status-sick-border)',
+                    color: 'var(--status-sick-text)',
+                    fontSize: '13px',
+                    fontWeight: 500,
+                  }}
+                >
+                  {errorMessage}
+                </div>
+              )}
+
+              <button type="submit" className="login-submit" disabled={isSubmitting}>
+                {isSubmitting ? 'Memproses...' : 'Continue'}
               </button>
             </form>
           </div>

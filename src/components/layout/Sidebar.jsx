@@ -1,19 +1,26 @@
 import { ApprovalsIcon, BrandIcon, DashboardIcon, EmployeesIcon } from '../common/Icons.jsx';
 
-const NAV_ITEMS = [
+const MANAGER_NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: DashboardIcon },
   { id: 'employees', label: 'Karyawan', icon: EmployeesIcon },
   { id: 'approvals', label: 'Persetujuan HR', icon: ApprovalsIcon },
 ];
 
-export default function Sidebar({ activePage, onNavigate, pendingCount }) {
+const EMPLOYEE_NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard', icon: DashboardIcon },
+  { id: 'my-profile', label: 'Profil Saya', icon: EmployeesIcon },
+];
+
+export default function Sidebar({ activePage, onNavigate, pendingCount, userRole = 'manager' }) {
+  const navItems = userRole === 'employee' ? EMPLOYEE_NAV_ITEMS : MANAGER_NAV_ITEMS;
+
   return (
     <aside className="sidebar" aria-label="Navigasi utama">
       <div className="sidebar-brand" title="GSU Absensi">
         <BrandIcon />
       </div>
       <nav className="sidebar-nav">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activePage === item.id;
           return (
