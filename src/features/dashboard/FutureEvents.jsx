@@ -6,10 +6,10 @@ export default function FutureEvents({ requests, onOpenApprovals }) {
   const sortedRequests = [...requests].sort((a, b) => a.startDate.localeCompare(b.startDate));
 
   return (
-    <section className="panel" aria-label="Future Events">
+    <section className="panel" aria-label="Agenda Mendatang">
       <div className="panel-header">
         <div>
-          <h2>Future Events</h2>
+          <h2>Agenda Mendatang</h2>
           <p>Jadwal dan pengajuan cuti maupun izin sakit karyawan</p>
         </div>
         {onOpenApprovals && (

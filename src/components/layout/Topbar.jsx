@@ -64,16 +64,14 @@ export default function Topbar({
 
   return (
     <header className="topbar" ref={topbarRef}>
-      <nav className="topbar-nav" aria-label="Menu utama">
+      <div className="topbar-nav" aria-label="Indikator halaman aktif">
         {topNav.map((item) => {
           const Icon = item.icon;
           const isActive = activePage === item.id;
           return (
-            <button
+            <span
               key={item.id}
-              type="button"
               className={`nav-pill ${isActive ? 'active' : ''}`}
-              onClick={() => handleNavigate(item.id)}
               aria-current={isActive ? 'page' : undefined}
             >
               <Icon />
@@ -81,10 +79,10 @@ export default function Topbar({
               {item.id === 'approvals' && pendingCount > 0 && (
                 <span className="nav-pill-count">{pendingCount}</span>
               )}
-            </button>
+            </span>
           );
         })}
-      </nav>
+      </div>
 
       <div className="topbar-meta">
         <div className="user-chip">

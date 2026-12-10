@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   formatShortDateId,
   getEmployeeDayStatus,
@@ -8,6 +8,204 @@ import { ChevronLeftIcon, ChevronRightIcon } from '../../components/common/Icons
 
 const EMPLOYEE_COLUMN_WIDTH = 220;
 const DAY_COLUMN_WIDTH = 104;
+
+function CalendarDateIcon({ bounceKey, todayDayNum }) {
+  const isPopping = bounceKey > 0;
+  return (
+    <div
+      key={bounceKey}
+      className={`matrix-date-icon${isPopping ? ' matrix-date-icon--pop' : ''}`}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+        <rect
+          x="3.2"
+          y="4.8"
+          width="17.6"
+          height="16"
+          rx="4"
+          fill="#ffffff"
+          stroke="currentColor"
+          strokeWidth="1.8"
+        />
+        <path
+          d="M3.2 8.8C3.2 6.59086 4.99086 4.8 7.2 4.8H16.8C19.0091 4.8 20.8 6.59086 20.8 8.8V9.6H3.2V8.8Z"
+          fill="currentColor"
+        />
+        <path
+          d="M8 2.8V5.8M16 2.8V5.8"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+        />
+        {todayDayNum ? (
+          <text
+            x="12"
+            y="17.4"
+            textAnchor="middle"
+            fill="currentColor"
+            fontSize="8.4"
+            fontWeight="700"
+            fontFamily="var(--font-sans)"
+          >
+            {todayDayNum}
+          </text>
+        ) : (
+          <g fill="currentColor" opacity="0.75">
+            <circle cx="8" cy="13.5" r="1.1" />
+            <circle cx="12" cy="13.5" r="1.1" />
+            <circle cx="16" cy="13.5" r="1.1" />
+            <circle cx="8" cy="17" r="1.1" />
+            <circle cx="12" cy="17" r="1.1" />
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+}
+
+function StatusDoodleIcon({ code }) {
+  switch (code) {
+    case 'present':
+      return (
+        <svg className="matrix-status-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path
+            d="M3.2 8.4L6.4 11.4L12.6 4.6"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="12.8" cy="11.8" r="1.1" fill="currentColor" opacity="0.7" />
+        </svg>
+      );
+    case 'off':
+      return (
+        <svg className="matrix-status-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path
+            d="M10.8 3.3A4.7 4.7 0 1 0 13.2 11.4A4.1 4.1 0 0 1 10.8 3.3Z"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M11.6 3.5H13.6L11.6 5.5H13.6"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'leave':
+      return (
+        <svg className="matrix-status-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path
+            d="M13.5 2.8L2.6 7.2L6.6 9L8.4 13L13.5 2.8Z"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path d="M6.6 9L13.2 3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'pending':
+      return (
+        <svg className="matrix-status-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path
+            d="M4.5 2.8H11.5M4.5 13.2H11.5M5.3 2.8C5.3 5.7 8 6.8 8 8C8 9.2 5.3 10.3 5.3 13.2M10.7 2.8C10.7 5.7 8 6.8 8 8C8 9.2 10.7 10.3 10.7 13.2"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'sick':
+      return (
+        <svg className="matrix-status-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect
+            x="2.6"
+            y="5.1"
+            width="10.8"
+            height="5.8"
+            rx="2.9"
+            transform="rotate(-24 8 8)"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          />
+          <path d="M8 6.2V9.8M6.2 8H9.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
+function EmptyMatrixIllustration() {
+  return (
+    <div className="matrix-empty-art" aria-hidden="true">
+      <svg viewBox="0 0 80 76" width="72" height="72" fill="none">
+        <ellipse cx="40" cy="68" rx="22" ry="4" fill="rgba(45, 30, 29, 0.08)" />
+        <rect
+          x="16"
+          y="16"
+          width="48"
+          height="46"
+          rx="12"
+          fill="#fffaf7"
+          stroke="#2d1e1d"
+          strokeWidth="2.2"
+        />
+        <path
+          d="M17 28C17 21.3726 22.3726 16 29 16H51C57.6274 16 63 21.3726 63 28V30H17V28Z"
+          fill="#763936"
+          stroke="#2d1e1d"
+          strokeWidth="2.2"
+        />
+        <rect
+          x="26"
+          y="10"
+          width="5"
+          height="10"
+          rx="2.5"
+          fill="#f8eeea"
+          stroke="#2d1e1d"
+          strokeWidth="2"
+        />
+        <rect
+          x="49"
+          y="10"
+          width="5"
+          height="10"
+          rx="2.5"
+          fill="#f8eeea"
+          stroke="#2d1e1d"
+          strokeWidth="2"
+        />
+        <g className="matrix-mascot-eyes">
+          <circle cx="32.5" cy="41.5" r="2.3" fill="#2d1e1d" />
+          <circle cx="47.5" cy="41.5" r="2.3" fill="#2d1e1d" />
+        </g>
+        <circle cx="27.5" cy="45.5" r="2.8" fill="#f2b6ad" />
+        <circle cx="52.5" cy="45.5" r="2.8" fill="#f2b6ad" />
+        <path
+          d="M36 47.5C37.5 49.6 42.5 49.6 44 47.5"
+          stroke="#2d1e1d"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+        <path
+          className="matrix-mascot-sparkle"
+          d="M66 10L67.3 13.2L70.5 14.5L67.3 15.8L66 19L64.7 15.8L61.5 14.5L64.7 13.2L66 10Z"
+          fill="#eab308"
+        />
+      </svg>
+    </div>
+  );
+}
 
 export default function AttendanceMatrix({
   employees,
@@ -19,42 +217,106 @@ export default function AttendanceMatrix({
   onResetPeriod,
 }) {
   const days = getRecapPeriodDays(periodStartDate);
-  const periodLabel = `${formatShortDateId(days[0].iso)} – ${formatShortDateId(days[days.length - 1].iso)}`;
+  const firstDay = days[0];
+  const lastDay = days[days.length - 1];
+  const startYear = firstDay.iso.slice(0, 4);
+  const endYear = lastDay.iso.slice(0, 4);
+  const periodLabel =
+    startYear === endYear
+      ? `${formatShortDateId(firstDay.iso)} – ${formatShortDateId(lastDay.iso)} ${endYear}`
+      : `${formatShortDateId(firstDay.iso)} ${startYear} – ${formatShortDateId(lastDay.iso)} ${endYear}`;
   const wrapperRef = useRef(null);
+  const pendingScrollToTodayRef = useRef(false);
+  const [mascotPopKey, setMascotPopKey] = useState(0);
+  const [todayPopKey, setTodayPopKey] = useState(0);
+  const todayDayNum = Number(todayIso?.slice(-2)) || '';
 
-  // Setiap kali periode berganti, kembali tampilkan 10 hari pertama dari periode tersebut.
+  function scrollToToday(daysList, targetIso) {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    const todayIdx = daysList.findIndex((day) => day.iso === targetIso);
+    if (todayIdx < 0) return;
+
+    const stickyCol = wrapper.querySelector('th.col-employee');
+    const stickyWidth = stickyCol ? stickyCol.offsetWidth : EMPLOYEE_COLUMN_WIDTH;
+    const visibleDateWidth = Math.max(wrapper.clientWidth - stickyWidth, DAY_COLUMN_WIDTH);
+    const todayColStart = todayIdx * DAY_COLUMN_WIDTH;
+    const targetLeft = todayColStart - (visibleDateWidth - DAY_COLUMN_WIDTH) / 2;
+    const maxScroll = Math.max(0, wrapper.scrollWidth - wrapper.clientWidth);
+    const clampedLeft = Math.min(Math.max(0, targetLeft), maxScroll);
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    wrapper.scrollTo({
+      left: clampedLeft,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  }
+
+  // Setiap kali periode berganti, arahkan scroll ke awal periode atau langsung ke kolom Hari Ini.
   useEffect(() => {
+    if (pendingScrollToTodayRef.current) {
+      pendingScrollToTodayRef.current = false;
+      const rafId = requestAnimationFrame(() => scrollToToday(days, todayIso));
+      return () => cancelAnimationFrame(rafId);
+    }
+
     if (wrapperRef.current) wrapperRef.current.scrollLeft = 0;
-  }, [periodStartDate]);
+    return undefined;
+  }, [periodStartDate, todayIso]);
+
+  function handleShiftPeriod(delta) {
+    pendingScrollToTodayRef.current = false;
+    setMascotPopKey((prev) => prev + 1);
+    onShiftPeriod(delta);
+  }
+
+  function handleResetPeriod() {
+    setMascotPopKey((prev) => prev + 1);
+    setTodayPopKey((prev) => prev + 1);
+
+    if (days.some((day) => day.iso === todayIso)) {
+      onResetPeriod();
+      scrollToToday(days, todayIso);
+      return;
+    }
+
+    pendingScrollToTodayRef.current = true;
+    onResetPeriod();
+  }
 
   return (
-    <section className="panel" aria-label="Planned Absences dan Matriks Kehadiran">
+    <section className="panel matrix-panel" aria-label="Rekap Kehadiran dan Jadwal Karyawan">
       <div className="panel-header">
-        <div>
-          <h2>Planned Absences</h2>
-          <p>
-            Matriks kehadiran, cuti, izin sakit, dan jadwal OFF karyawan · Periode{' '}
-            <strong>{periodLabel}</strong>
-          </p>
+        <div className="matrix-title-group">
+          <CalendarDateIcon bounceKey={mascotPopKey} todayDayNum={todayDayNum} />
+          <div>
+            <h2>Rekap Kehadiran &amp; Jadwal</h2>
+            <p>
+              Matriks kehadiran, cuti, izin sakit, dan jadwal OFF karyawan · Periode{' '}
+              <strong>{periodLabel}</strong>
+            </p>
+          </div>
         </div>
 
         <div className="toolbar-controls">
           <button
             type="button"
             className="btn btn-sm"
-            onClick={() => onShiftPeriod(-1)}
+            onClick={() => handleShiftPeriod(-1)}
             aria-label="Periode rekap sebelumnya"
           >
             <ChevronLeftIcon />
             <span>Sebelumnya</span>
           </button>
-          <button type="button" className="btn btn-sm" onClick={onResetPeriod}>
+          <button type="button" className="btn btn-sm" onClick={handleResetPeriod}>
             Hari ini
           </button>
           <button
             type="button"
             className="btn btn-sm"
-            onClick={() => onShiftPeriod(1)}
+            onClick={() => handleShiftPeriod(1)}
             aria-label="Periode rekap berikutnya"
           >
             <span>Berikutnya</span>
@@ -64,8 +326,11 @@ export default function AttendanceMatrix({
       </div>
 
       {employees.length === 0 ? (
-        <div className="empty-state">
-          Belum ada karyawan. Tambahkan karyawan di menu Karyawan untuk mulai mencatat absensi.
+        <div className="empty-state matrix-empty-state">
+          <EmptyMatrixIllustration />
+          <span>
+            Belum ada karyawan. Tambahkan karyawan di menu Karyawan untuk mulai mencatat absensi.
+          </span>
         </div>
       ) : (
         <div
@@ -88,8 +353,15 @@ export default function AttendanceMatrix({
                   const isToday = day.iso === todayIso;
                   return (
                     <th key={day.iso} className={isToday ? 'is-today' : ''}>
-                      <div>{day.weekdayShort}</div>
-                      <div>{day.dayNum}</div>
+                      <div className="matrix-day-head">
+                        <span className="matrix-day-weekday">{day.weekdayShort}</span>
+                        <span
+                          key={isToday ? `today-${todayPopKey}` : undefined}
+                          className="matrix-day-num"
+                        >
+                          {day.dayNum}
+                        </span>
+                      </div>
                     </th>
                   );
                 })}
@@ -119,11 +391,34 @@ export default function AttendanceMatrix({
                       undefined,
                       todayIso
                     );
+                    const isQuietEmpty = status.code === 'not-yet' && status.label !== 'Belum';
+                    const cellTintClass =
+                      !isQuietEmpty && status.code !== 'not-yet'
+                        ? `matrix-td--${status.code}`
+                        : '';
+                    const tdClassName = [isToday ? 'is-today' : '', cellTintClass]
+                      .filter(Boolean)
+                      .join(' ');
                     return (
-                      <td key={day.iso} className={isToday ? 'is-today' : ''}>
-                        <div className={`matrix-cell-pill matrix-cell--${status.code}`}>
-                          <span>{status.label}</span>
-                        </div>
+                      <td key={day.iso} className={tdClassName}>
+                        {isQuietEmpty ? (
+                          <span
+                            className="matrix-empty-dash"
+                            title={status.label}
+                            aria-label={status.label}
+                          >
+                            —
+                          </span>
+                        ) : (
+                          <span
+                            className={`matrix-cell-label${
+                              status.code === 'not-yet' ? ' matrix-cell-label--not-yet' : ''
+                            }`}
+                          >
+                            <StatusDoodleIcon code={status.code} />
+                            <span>{status.label}</span>
+                          </span>
+                        )}
                       </td>
                     );
                   })}
@@ -136,28 +431,34 @@ export default function AttendanceMatrix({
 
       <div className="matrix-legend" aria-label="Keterangan status">
         <span className="legend-item">
-          <span className="legend-swatch matrix-cell--present" />
-          Hadir
+          <span className="matrix-legend-swatch matrix-legend-swatch--present" aria-hidden="true" />
+          <span>Hadir</span>
         </span>
         <span className="legend-item">
-          <span className="legend-swatch matrix-cell--not-yet" />
-          Belum / Terjadwal
+          <span className="matrix-legend-swatch matrix-legend-swatch--off" aria-hidden="true" />
+          <span>OFF / Libur</span>
         </span>
         <span className="legend-item">
-          <span className="legend-swatch matrix-cell--leave" />
-          Cuti / Izin
+          <span className="matrix-legend-swatch matrix-legend-swatch--leave" aria-hidden="true" />
+          <span>Cuti / Izin</span>
         </span>
         <span className="legend-item">
-          <span className="legend-swatch matrix-cell--sick" />
-          Sakit / Tidak Hadir
+          <span className="matrix-legend-swatch matrix-legend-swatch--pending" aria-hidden="true" />
+          <span>Menunggu / Terlambat</span>
         </span>
         <span className="legend-item">
-          <span className="legend-swatch matrix-cell--pending" />
-          Menunggu / Terlambat
+          <span className="matrix-legend-swatch matrix-legend-swatch--sick" aria-hidden="true" />
+          <span>Sakit / Tidak Hadir</span>
         </span>
         <span className="legend-item">
-          <span className="legend-swatch matrix-cell--off" />
-          OFF / Libur
+          <span className="matrix-legend-swatch matrix-legend-swatch--not-yet" aria-hidden="true" />
+          <span>Belum</span>
+        </span>
+        <span className="legend-item">
+          <span className="matrix-empty-dash" aria-hidden="true">
+            —
+          </span>
+          <span>Belum dicatat / Terjadwal</span>
         </span>
       </div>
     </section>
