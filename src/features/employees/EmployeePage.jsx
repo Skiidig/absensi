@@ -62,8 +62,8 @@ export default function EmployeePage({
     setIsLeaveModalOpen(false);
   };
 
-  const handleEmployeeSave = (employeeData) => {
-    onSaveEmployee(employeeData);
+  const handleEmployeeSave = async (employeeData) => {
+    await onSaveEmployee(employeeData);
     setIsEmployeeFormOpen(false);
     setEditingEmployee(null);
   };

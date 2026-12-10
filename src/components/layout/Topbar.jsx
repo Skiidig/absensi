@@ -98,7 +98,7 @@ export default function Topbar({
         </div>
 
         {onSignOut && (
-          <button type="button" className="btn btn-sm" onClick={onSignOut}>
+          <button type="button" className="btn btn-sm topbar-signout-btn" onClick={onSignOut}>
             Keluar
           </button>
         )}
@@ -139,7 +139,7 @@ export default function Topbar({
           {onSignOut && (
             <button
               type="button"
-              className="mobile-menu-item"
+              className="mobile-menu-item mobile-menu-item--danger"
               onClick={() => {
                 setIsMenuOpen(false);
                 onSignOut();

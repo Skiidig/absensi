@@ -29,7 +29,7 @@ export default function EmployeeFormModal({
     employee?.workSchedule || 'Sen–Jum, 08:30–17:30'
   );
   const [offWeekdays, setOffWeekdays] = useState(
-    Array.isArray(employee?.offWeekdays) ? employee.offWeekdays : [0, 6]
+    Array.isArray(employee?.offWeekdays) ? employee.offWeekdays : []
   );
   const [leaveQuota, setLeaveQuota] = useState(
     employee ? String(employee.leaveQuota ?? 0) : '0'
@@ -37,6 +37,13 @@ export default function EmployeeFormModal({
   const [usedLeave, setUsedLeave] = useState(
     employee ? String(employee.usedLeave ?? 0) : '0'
   );
+
+  const [createAccount, setCreateAccount] = useState(false);
+  const [accountPassword, setAccountPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [accountRole, setAccountRole] = useState('employee');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [errors, setErrors] = useState({});
 
   const toggleOffDay = (dayIndex) => {
@@ -52,7 +59,10 @@ export default function EmployeeFormModal({
     if (!division.trim()) nextErrors.division = 'Divisi wajib diisi.';
     if (!workSchedule.trim()) nextErrors.workSchedule = 'Jadwal kerja wajib diisi.';
 
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    const trimmedEmail = email.trim();
+    if (!isEditing && createAccount && !trimmedEmail) {
+      nextErrors.email = 'Email wajib diisi untuk membuat akun login.';
+    } else if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       nextErrors.email = 'Format email tidak valid.';
     }
 
@@ -66,16 +76,28 @@ export default function EmployeeFormModal({
       nextErrors.usedLeave = 'Cuti terpakai harus berupa angka 0 atau lebih.';
     }
 
+    if (!isEditing && createAccount) {
+      if (!accountPassword || accountPassword.length < 6) {
+        nextErrors.accountPassword = 'Password awal minimal 6 karakter.';
+      }
+      if (accountRole !== 'employee' && accountRole !== 'manager') {
+        nextErrors.accountRole = 'Pilih role akun yang valid.';
+      }
+    }
+
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!validate()) return;
+    if (isSubmitting || !validate()) return;
+
+    setIsSubmitting(true);
+    setSubmitError('');
 
     const trimmedName = name.trim();
-    onSaveEmployee({
+    const payload = {
       id: employee?.id || null,
       name: trimmedName,
       initials: getInitials(trimmedName),
@@ -87,13 +109,27 @@ export default function EmployeeFormModal({
       offWeekdays,
       leaveQuota: Math.max(0, Number(leaveQuota) || 0),
       usedLeave: Math.max(0, Number(usedLeave) || 0),
-    });
+    };
+
+    if (!isEditing && createAccount) {
+      payload.createAccount = true;
+      payload.accountPassword = accountPassword;
+      payload.accountRole = accountRole;
+    }
+
+    try {
+      await onSaveEmployee(payload);
+    } catch (err) {
+      setSubmitError(err?.message || 'Gagal menyimpan data karyawan.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={isSubmitting ? () => {} : onClose}
       title={isEditing ? 'Edit Profil Karyawan' : 'Tambah Karyawan'}
       subtitle={
         isEditing
@@ -102,11 +138,20 @@ export default function EmployeeFormModal({
       }
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose} disabled={isSubmitting}>
             Batal
           </button>
-          <button type="submit" form="employee-form" className="btn btn-primary">
-            {isEditing ? 'Simpan Perubahan' : 'Simpan Karyawan'}
+          <button
+            type="submit"
+            form="employee-form"
+            className="btn btn-primary"
+            disabled={isSubmitting}
+          >
+            {isSubmitting
+              ? 'Menyimpan...'
+              : isEditing
+                ? 'Simpan Perubahan'
+                : 'Simpan Karyawan'}
           </button>
         </>
       }
@@ -161,7 +206,9 @@ export default function EmployeeFormModal({
 
         <div className="form-row-2">
           <div className="form-field">
-            <label htmlFor="emp-email">Email</label>
+            <label htmlFor="emp-email">
+              Email {!isEditing && createAccount ? '*' : ''}
+            </label>
             <input
               id="emp-email"
               type="email"
@@ -253,6 +300,120 @@ export default function EmployeeFormModal({
             {errors.usedLeave && <div className="field-error">{errors.usedLeave}</div>}
           </div>
         </div>
+
+        {!isEditing && (
+          <div
+            style={{
+              marginTop: '6px',
+              padding: '14px',
+              borderRadius: '12px',
+              border: '1px solid var(--border-subtle)',
+              background: 'var(--bg-shell)',
+            }}
+          >
+            <label
+              htmlFor="emp-create-account"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                cursor: 'pointer',
+                fontSize: '13.5px',
+                fontWeight: 600,
+                color: 'var(--text-primary)',
+                margin: 0,
+              }}
+            >
+              <input
+                id="emp-create-account"
+                type="checkbox"
+                checked={createAccount}
+                onChange={(e) => {
+                  setCreateAccount(e.target.checked);
+                  setSubmitError('');
+                  setErrors((prev) => ({
+                    ...prev,
+                    email: undefined,
+                    accountPassword: undefined,
+                    accountRole: undefined,
+                  }));
+                }}
+                style={{ width: '16px', height: '16px', margin: 0, accentColor: 'var(--accent-brick)' }}
+              />
+              <span>Sekalian buat akun login untuk karyawan ini</span>
+            </label>
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
+              Karyawan dapat langsung login ke Dashboard &amp; scan QR absensi menggunakan email dan
+              password di bawah ini.
+            </p>
+
+            {createAccount && (
+              <div className="form-row-2" style={{ marginTop: '12px' }}>
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label htmlFor="emp-account-password">Password Awal *</label>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <input
+                      id="emp-account-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="Minimal 6 karakter"
+                      value={accountPassword}
+                      onChange={(e) => {
+                        setAccountPassword(e.target.value);
+                        setErrors((prev) => ({ ...prev, accountPassword: undefined }));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      style={{ flexShrink: 0 }}
+                    >
+                      {showPassword ? 'Tutup' : 'Lihat'}
+                    </button>
+                  </div>
+                  {errors.accountPassword && (
+                    <div className="field-error">{errors.accountPassword}</div>
+                  )}
+                </div>
+
+                <div className="form-field" style={{ marginBottom: 0 }}>
+                  <label htmlFor="emp-account-role">Role Akun *</label>
+                  <select
+                    id="emp-account-role"
+                    value={accountRole}
+                    onChange={(e) => {
+                      setAccountRole(e.target.value);
+                      setErrors((prev) => ({ ...prev, accountRole: undefined }));
+                    }}
+                  >
+                    <option value="employee">Karyawan</option>
+                    <option value="manager">Manajer / HR</option>
+                  </select>
+                  {errors.accountRole && <div className="field-error">{errors.accountRole}</div>}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {submitError && (
+          <div
+            role="alert"
+            style={{
+              marginTop: '12px',
+              padding: '10px 12px',
+              borderRadius: '10px',
+              background: 'var(--status-sick-bg)',
+              border: '1px solid var(--status-sick-border)',
+              color: 'var(--status-sick-text)',
+              fontSize: '13px',
+              fontWeight: 500,
+            }}
+          >
+            {submitError}
+          </div>
+        )}
       </form>
     </Modal>
   );

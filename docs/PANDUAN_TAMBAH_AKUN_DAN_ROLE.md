@@ -4,6 +4,20 @@ Panduan langkah demi langkah untuk membuat akun login baru dan mengatur perannya
 
 ---
 
+## Cara Otomatis Langsung dari Aplikasi (`+ Tambah Karyawan`)
+
+Setelah **1 kali deploy** Edge Function `create-employee-account`, Manajer/HR tidak perlu lagi membuka Supabase Dashboard atau menulis SQL setiap kali ada karyawan baru:
+
+1. Buka [Supabase Dashboard](https://supabase.com/dashboard) → pilih proyek **GSU Absensi** → menu **Edge Functions**.
+2. Klik **Deploy a new function** → pilih **Via Editor**.
+3. Isi nama function persis: **`create-employee-account`**.
+4. Salin seluruh isi file [`supabase/functions/create-employee-account/index.ts`](../supabase/functions/create-employee-account/index.ts), tempel ke editor, lalu klik **Deploy function**. *(Variabel `SUPABASE_URL`, `SUPABASE_ANON_KEY`, dan `SUPABASE_SERVICE_ROLE_KEY` sudah disediakan otomatis di server Supabase.)*
+5. Seterusnya, buka halaman **Persetujuan HR** → klik **+ Tambah Karyawan**, centang **Sekalian buat akun login untuk karyawan ini**, isi email, password awal, dan pilih role (`Karyawan` / `Manajer / HR`). Karyawan baru dapat langsung login dan scan QR `/absen`.
+
+> **Catatan:** Jika ingin membuat atau mengubah role akun secara manual lewat SQL Editor, ikuti langkah-langkah di bawah ini.
+
+---
+
 ## 1. Mengenal 2 Role Resmi di Sistem
 
 Kolom `role` pada tabel `public.user_profiles` **hanya menerima 2 nilai** (huruf kecil):
@@ -79,7 +93,7 @@ with emp as (
     'email.karyawan@perusahaan.com',
     '08123456789',
     'Sen–Jum, 08:30–17:30',
-    '{0,6}',
+    '{}',
     12,
     0
   )

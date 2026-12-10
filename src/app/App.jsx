@@ -3,6 +3,7 @@ import AppShell from '../components/layout/AppShell.jsx';
 import { CheckCircleIcon } from '../components/common/Icons.jsx';
 import { countDurationDays, getTodayIso } from '../services/attendanceService.js';
 import {
+  createEmployeeWithAccountInDb,
   createLeaveRequestInDb,
   decideLeaveRequestInDb,
   fetchAttendanceRecords,
@@ -231,21 +232,39 @@ export default function App() {
 
   const handleSaveEmployee = async (employeeData) => {
     try {
-      const saved = await saveEmployeeToDb(employeeData);
+      let savedEmployee;
+      let createdAccount = null;
+
+      if (!employeeData.id && employeeData.createAccount) {
+        const result = await createEmployeeWithAccountInDb(employeeData);
+        savedEmployee = result.employee;
+        createdAccount = result.account;
+      } else {
+        savedEmployee = await saveEmployeeToDb(employeeData);
+      }
+
       setEmployees((prev) => {
-        const exists = prev.some((emp) => emp.id === saved.id);
+        const exists = prev.some((emp) => emp.id === savedEmployee.id);
         if (exists) {
-          return prev.map((emp) => (emp.id === saved.id ? saved : emp));
+          return prev.map((emp) => (emp.id === savedEmployee.id ? savedEmployee : emp));
         }
-        return [...prev, saved].sort((a, b) => a.name.localeCompare(b.name));
+        return [...prev, savedEmployee].sort((a, b) => a.name.localeCompare(b.name));
       });
-      showToast(
-        employeeData.id
-          ? `Profil ${saved.name} berhasil diperbarui.`
-          : `Karyawan ${saved.name} berhasil ditambahkan.`
-      );
+
+      if (createdAccount) {
+        showToast(
+          `Karyawan ${savedEmployee.name} & akun login (${createdAccount.email}) berhasil dibuat.`
+        );
+      } else {
+        showToast(
+          employeeData.id
+            ? `Profil ${savedEmployee.name} berhasil diperbarui.`
+            : `Karyawan ${savedEmployee.name} berhasil ditambahkan.`
+        );
+      }
     } catch (err) {
       showToast(err?.message || 'Gagal menyimpan data karyawan.');
+      throw err;
     }
   };
 

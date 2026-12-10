@@ -189,6 +189,56 @@ export async function saveEmployeeToDb(employeeData) {
   return mapEmployeeFromDb(data);
 }
 
+export async function createEmployeeWithAccountInDb(employeeData) {
+  const client = assertClient();
+  const { data, error } = await client.functions.invoke('create-employee-account', {
+    body: {
+      name: employeeData.name,
+      initials: employeeData.initials,
+      role: employeeData.role || 'Karyawan',
+      division: employeeData.division || 'Umum',
+      email: employeeData.email?.trim() || '',
+      phone: employeeData.phone || '',
+      workSchedule: employeeData.workSchedule || '-',
+      offWeekdays: Array.isArray(employeeData.offWeekdays) ? employeeData.offWeekdays : [],
+      leaveQuota: Math.max(0, Number(employeeData.leaveQuota) || 0),
+      usedLeave: Math.max(0, Number(employeeData.usedLeave) || 0),
+      officeId: employeeData.officeId || null,
+      password: employeeData.accountPassword || '',
+      accountRole: employeeData.accountRole || 'employee',
+    },
+  });
+
+  if (error) {
+    let serverMessage = '';
+    try {
+      const errorBody = await error.context?.json?.();
+      serverMessage = errorBody?.error || '';
+    } catch {
+      serverMessage = '';
+    }
+
+    if (serverMessage) {
+      throw new Error(serverMessage);
+    }
+
+    throw new Error(
+      error.message?.includes('Failed to send a request to the Edge Function')
+        ? 'Edge Function create-employee-account belum di-deploy di Supabase Dashboard.'
+        : error.message || 'Gagal membuat akun karyawan.'
+    );
+  }
+
+  if (!data?.employee) {
+    throw new Error('Respons pembuatan akun karyawan dari server tidak lengkap.');
+  }
+
+  return {
+    employee: mapEmployeeFromDb(data.employee),
+    account: data.account,
+  };
+}
+
 export async function fetchAttendanceRecords() {
   const client = assertClient();
   const { data, error } = await client

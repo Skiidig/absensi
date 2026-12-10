@@ -197,8 +197,8 @@ export default function ApprovalsPage({
     setSelectedRequestId(null);
   };
 
-  const handleEmployeeSave = (employeeData) => {
-    onSaveEmployee(employeeData);
+  const handleEmployeeSave = async (employeeData) => {
+    await onSaveEmployee(employeeData);
     setIsEmployeeFormOpen(false);
   };
 

@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import { ChevronLeftIcon, PlusIcon } from '../../components/common/Icons.jsx';
-import { formatShortDateId, getMonthlySummary } from '../../services/attendanceService.js';
+import {
+  formatFullDateId,
+  formatShortDateId,
+  getMonthlySummary,
+} from '../../services/attendanceService.js';
 
 const WEEKDAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
@@ -30,6 +34,7 @@ export default function EmployeeProfile({
 }) {
   const monthOptions = useMemo(() => buildMonthOptions(), []);
   const [selectedMonth, setSelectedMonth] = useState(monthOptions[1].value);
+  const [selectedDayIso, setSelectedDayIso] = useState(null);
   const monthCfg = monthOptions.find((m) => m.value === selectedMonth) || monthOptions[1];
 
   const summary = getMonthlySummary(
@@ -41,6 +46,7 @@ export default function EmployeeProfile({
   );
   const firstWeekday = new Date(monthCfg.year, monthCfg.monthIndex, 1).getDay();
   const employeeRequests = requests.filter((r) => r.employeeId === employee.id);
+  const selectedDay = summary.calendarDays.find((item) => item.iso === selectedDayIso) || null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -68,7 +74,10 @@ export default function EmployeeProfile({
             aria-label="Pilih bulan ringkasan"
             className="select-control"
             value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
+            onChange={(e) => {
+              setSelectedMonth(e.target.value);
+              setSelectedDayIso(null);
+            }}
           >
             {monthOptions.map((m) => (
               <option key={m.value} value={m.value}>
@@ -218,13 +227,58 @@ export default function EmployeeProfile({
               <div key={`empty-${idx}`} className="calendar-day calendar-day--empty" />
             ))}
             {summary.calendarDays.map((item) => (
-              <div key={item.iso} className="calendar-day">
+              <button
+                key={item.iso}
+                type="button"
+                className={`calendar-day calendar-day--${item.status.code}${
+                  selectedDayIso === item.iso ? ' is-selected' : ''
+                }`}
+                onClick={() =>
+                  setSelectedDayIso((prev) => (prev === item.iso ? null : item.iso))
+                }
+                aria-label={`${formatFullDateId(item.iso)} — ${item.status.label}`}
+                aria-pressed={selectedDayIso === item.iso}
+              >
                 <span className="calendar-day-num">{item.day}</span>
                 <span className={`calendar-day-status matrix-cell--${item.status.code}`}>
                   {item.status.label}
                 </span>
-              </div>
+              </button>
             ))}
+          </div>
+
+          {selectedDay && (
+            <div className="calendar-mobile-detail" role="status" aria-live="polite">
+              <span>{formatFullDateId(selectedDay.iso)}</span>
+              <StatusBadge status={selectedDay.status.label} />
+            </div>
+          )}
+
+          <div className="calendar-mobile-legend" aria-label="Keterangan warna kalender">
+            <span className="legend-item">
+              <span className="legend-swatch calendar-legend-swatch--not-yet" />
+              Belum
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch calendar-legend-swatch--present" />
+              Hadir
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch calendar-legend-swatch--off" />
+              OFF
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch calendar-legend-swatch--leave" />
+              Cuti
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch calendar-legend-swatch--pending" />
+              Menunggu
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch calendar-legend-swatch--sick" />
+              Sakit
+            </span>
           </div>
         </section>
       </div>

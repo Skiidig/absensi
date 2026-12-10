@@ -171,6 +171,9 @@ grant execute on function private.is_manager(), private.current_employee_id() to
 grant select on public.offices, public.office_shifts to anon, authenticated;
 grant insert, update, delete on public.offices, public.office_shifts to authenticated;
 grant select, insert, update, delete on public.employees, public.user_profiles, public.attendance_records, public.leave_requests to authenticated;
+grant usage on schema public to service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
 
 alter table public.offices enable row level security;
 alter table public.office_shifts enable row level security;
