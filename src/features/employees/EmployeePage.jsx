@@ -3,6 +3,8 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 import { PlusIcon, SearchIcon } from '../../components/common/Icons.jsx';
 import { getEmployeeDayStatus, getTodayIso } from '../../services/attendanceService.js';
 import AttendanceRecordModal from '../dashboard/AttendanceRecordModal.jsx';
+import EmployeeActivity from '../dashboard/EmployeeActivity.jsx';
+import FutureEvents from '../dashboard/FutureEvents.jsx';
 import EmployeeFormModal from './EmployeeFormModal.jsx';
 import EmployeeProfile from './EmployeeProfile.jsx';
 import LeaveRequestModal from './LeaveRequestModal.jsx';
@@ -14,6 +16,7 @@ export default function EmployeePage({
   onSaveEmployee,
   onSaveAttendance,
   onSubmitRequest,
+  onOpenApprovals,
 }) {
   const todayIso = getTodayIso();
   const [searchQuery, setSearchQuery] = useState('');
@@ -238,6 +241,11 @@ export default function EmployeePage({
               </table>
             </div>
           </section>
+
+          <div className="dashboard-columns">
+            <EmployeeActivity attendanceRecords={attendanceRecords} />
+            <FutureEvents requests={requests} onOpenApprovals={onOpenApprovals} />
+          </div>
         </>
       )}
 

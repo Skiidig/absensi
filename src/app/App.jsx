@@ -589,6 +589,7 @@ export default function App() {
                   onSaveEmployee={handleSaveEmployee}
                   onSaveAttendance={handleSaveAttendance}
                   onSubmitRequest={handleCreateLeaveRequest}
+                  onOpenApprovals={() => setActivePage('approvals')}
                 />
               )}
 

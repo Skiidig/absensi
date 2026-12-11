@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getInitials } from '../../services/attendanceService.js';
 import {
   ApprovalsIcon,
+  BrandIcon,
   CloseIcon,
   DashboardIcon,
   EmployeesIcon,
@@ -64,24 +65,38 @@ export default function Topbar({
 
   return (
     <header className="topbar" ref={topbarRef}>
-      <div className="topbar-nav" aria-label="Indikator halaman aktif">
-        {topNav.map((item) => {
-          const Icon = item.icon;
-          const isActive = activePage === item.id;
-          return (
-            <span
-              key={item.id}
-              className={`nav-pill ${isActive ? 'active' : ''}`}
-              aria-current={isActive ? 'page' : undefined}
-            >
-              <Icon />
-              <span>{item.label}</span>
-              {item.id === 'approvals' && pendingCount > 0 && (
-                <span className="nav-pill-count">{pendingCount}</span>
-              )}
-            </span>
-          );
-        })}
+      <div className="topbar-left">
+        <button
+          type="button"
+          className="topbar-brand"
+          onClick={() => handleNavigate('dashboard')}
+          title="GSU Absensi"
+          aria-label="GSU Absensi — kembali ke Dashboard"
+        >
+          <BrandIcon />
+        </button>
+
+        <nav className="topbar-nav" aria-label="Menu utama">
+          {topNav.map((item) => {
+            const Icon = item.icon;
+            const isActive = activePage === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-pill ${isActive ? 'active' : ''}`}
+                onClick={() => handleNavigate(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+              >
+                <Icon />
+                <span>{item.label}</span>
+                {item.id === 'approvals' && pendingCount > 0 && (
+                  <span className="nav-pill-count">{pendingCount}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       <div className="topbar-meta">

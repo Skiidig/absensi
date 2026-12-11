@@ -16,8 +16,6 @@ import {
 } from '../../components/common/Icons.jsx';
 import AttendanceMatrix from './AttendanceMatrix.jsx';
 import AttendanceRecordModal from './AttendanceRecordModal.jsx';
-import FutureEvents from './FutureEvents.jsx';
-import EmployeeActivity from './EmployeeActivity.jsx';
 
 export default function DashboardPage({
   employees,
@@ -155,11 +153,6 @@ export default function DashboardPage({
         onShiftPeriod={handleShiftPeriod}
         onResetPeriod={handleResetPeriod}
       />
-
-      <div className="dashboard-columns">
-        <FutureEvents requests={requests} onOpenApprovals={() => onNavigate('approvals')} />
-        <EmployeeActivity attendanceRecords={attendanceRecords} />
-      </div>
 
       {isAttendanceModalOpen && (
         <AttendanceRecordModal
