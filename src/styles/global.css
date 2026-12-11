@@ -1649,7 +1649,11 @@ p {
   }
 
   .topbar {
+    position: sticky;
+    top: 10px;
+    z-index: 45;
     padding: 10px 12px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
   }
 
   .topbar-left,
