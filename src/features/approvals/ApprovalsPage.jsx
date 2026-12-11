@@ -14,7 +14,32 @@ import ApprovalDetailModal from './ApprovalDetailModal.jsx';
 const TABS = ['Menunggu', 'Disetujui', 'Ditolak'];
 
 const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const ID_MONTHS_UPPER = [
+  'JANUARI',
+  'FEBRUARI',
+  'MARET',
+  'APRIL',
+  'MEI',
+  'JUNI',
+  'JULI',
+  'AGUSTUS',
+  'SEPTEMBER',
+  'OKTOBER',
+  'NOVEMBER',
+  'DESEMBER',
+];
 const EN_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function toExcelCol(colNum) {
+  let num = colNum;
+  let col = '';
+  while (num > 0) {
+    const rem = (num - 1) % 26;
+    col = String.fromCharCode(65 + rem) + col;
+    num = Math.floor((num - 1) / 26);
+  }
+  return col;
+}
 
 function formatExcelDate(isoDate) {
   const dateObj = parseIsoDate(isoDate);
@@ -48,25 +73,25 @@ function resolveExportCell(employee, day, requests, attendanceRecords) {
     const rawShift = String(record.shiftId || record.shiftLabel || '').trim().toLowerCase();
     if (rawShift) {
       if (rawShift === 'pagi-sore' || (rawShift.includes('pagi') && rawShift.includes('sore'))) {
-        return { text: 'PAGI-SORE', bg: '#FFC000', color: '#000000' };
+        return { text: 'PAGI-SORE', bg: '#FFC000', color: '#000000', metric: 'pagiSore' };
       }
       if (rawShift.includes('mid')) {
-        return { text: 'MID', bg: '#FFFFFF', color: '#000000' };
+        return { text: 'MID', bg: '#FFFFFF', color: '#000000', metric: 'mid' };
       }
       if (rawShift.includes('sore')) {
-        return { text: 'SORE', bg: '#FFFFFF', color: '#000000' };
+        return { text: 'SORE', bg: '#FFFFFF', color: '#000000', metric: 'sore' };
       }
       if (rawShift.includes('pagi')) {
-        return { text: 'PAGI', bg: '#FFFFFF', color: '#000000' };
+        return { text: 'PAGI', bg: '#FFFFFF', color: '#000000', metric: 'pagi' };
       }
     }
 
-    if (record.status === 'Cuti') return { text: 'CUTI', bg: '#FCE4D6', color: '#000000' };
-    if (record.status === 'Sakit') return { text: 'SAKIT', bg: '#FADBD8', color: '#000000' };
-    if (record.status === 'Izin') return { text: 'IZIN', bg: '#FCE4D6', color: '#000000' };
-    if (record.status === 'Tidak Hadir') return { text: 'ALPHA', bg: '#FF0000', color: '#000000' };
-    if (record.status === 'Hadir') return { text: 'HADIR', bg: '#E2EFDA', color: '#000000' };
-    if (record.status === 'Terlambat') return { text: 'TERLAMBAT', bg: '#FFF2CC', color: '#000000' };
+    if (record.status === 'Cuti') return { text: 'CUTI', bg: '#F8CBAD', color: '#000000', metric: 'cuti' };
+    if (record.status === 'Sakit') return { text: 'SAKIT', bg: '#BED7EE', color: '#000000', metric: 'sakit' };
+    if (record.status === 'Izin') return { text: 'IJIN', bg: '#BED7EE', color: '#000000', metric: 'ijin' };
+    if (record.status === 'Tidak Hadir') return { text: 'ALPHA', bg: '#FF0000', color: '#000000', metric: null };
+    if (record.status === 'Hadir') return { text: 'HADIR', bg: '#E2EFDA', color: '#000000', metric: null };
+    if (record.status === 'Terlambat') return { text: 'TERLAMBAT', bg: '#FFF2CC', color: '#000000', metric: null };
   }
 
   const approvedReq = requests.find(
@@ -81,81 +106,266 @@ function resolveExportCell(employee, day, requests, attendanceRecords) {
 
   if (approvedReq) {
     if (approvedReq.type === 'Izin Sakit') {
-      return { text: 'SAKIT', bg: '#FADBD8', color: '#000000' };
+      return { text: 'SAKIT', bg: '#BED7EE', color: '#000000', metric: 'sakit' };
     }
-    return { text: 'CUTI', bg: '#FCE4D6', color: '#000000' };
+    return { text: 'CUTI', bg: '#F8CBAD', color: '#000000', metric: 'cuti' };
   }
 
   if (Array.isArray(employee.offWeekdays) && employee.offWeekdays.includes(day.weekdayIndex)) {
-    return { text: 'OFF', bg: '#FF0000', color: '#000000' };
+    return { text: 'OFF', bg: '#FF0000', color: '#000000', metric: 'off' };
   }
 
-  return { text: '', bg: '#FFFFFF', color: '#000000' };
+  return { text: '', bg: '#FFFFFF', color: '#000000', metric: null };
 }
 
 function buildExcelHtml(days, employees, requests, attendanceRecords) {
-  const periodStartLabel = formatExcelDate(days[0].iso);
-  const borderStyle = 'border:1px solid #000000;';
-  const baseCell = `${borderStyle} padding:5px 8px; font-family:Calibri, Arial, sans-serif; font-size:11pt; text-align:center; vertical-align:middle;`;
+  const endDateIso = days[days.length - 1].iso;
+  const endDateObj = parseIsoDate(endDateIso);
+  const sheetName = `${ID_MONTHS_UPPER[endDateObj.getMonth()]} ${endDateObj.getFullYear()}`;
+  const periodEndLabel = formatExcelDate(endDateIso);
 
-  const empHeaders = employees
-    .map(
-      (emp) =>
-        `<th style="${baseCell} background-color:#FFF2CC; color:#000000; font-weight:700; min-width:96px;">${escapeHtml(
-          String(emp.name || '').toUpperCase()
-        )}</th>`
+  const hasEmployees = employees.length > 0;
+  const empCols = hasEmployees
+    ? employees
+    : [{ id: '', nip: '', name: '', offWeekdays: [] }];
+  const empColCount = empCols.length;
+  const titleSpan = Math.max(12, 3 + empColCount);
+  const lastDataRow = 4 + days.length;
+  const joinRow = lastDataRow + 3;
+  const tenureRow = lastDataRow + 4;
+  const summaryStartCol = 5 + empColCount; // 1 blank spacer col after last employee column
+  const summaryRows = empCols.length;
+  const totalTableRows = Math.max(tenureRow, 10 + summaryRows);
+
+  const fontBase = 'font-family:Calibri, Arial, sans-serif; vertical-align:middle;';
+  const borderCell = `border:1px solid #000000; padding:4px 8px; font-size:11pt; text-align:center; ${fontBase}`;
+  const plainCell = `border:none; padding:4px 8px; font-size:11pt; ${fontBase}`;
+
+  const matrix = days.map((day) =>
+    empCols.map((emp) =>
+      hasEmployees
+        ? resolveExportCell(emp, day, requests, attendanceRecords)
+        : { text: '', bg: '#FFFFFF', color: '#000000', metric: null }
     )
-    .join('');
+  );
 
-  const dataRows = days
-    .map((day) => {
+  const summaries = empCols.map((emp, empIdx) => {
+    const counts = {
+      pagi: 0,
+      mid: 0,
+      sore: 0,
+      pagiSore: 0,
+      ijin: 0,
+      sakit: 0,
+      cuti: 0,
+      off: 0,
+    };
+
+    if (hasEmployees) {
+      for (let d = 0; d < days.length; d += 1) {
+        const m = matrix[d][empIdx].metric;
+        if (m && Object.prototype.hasOwnProperty.call(counts, m)) {
+          counts[m] += 1;
+        }
+      }
+    }
+
+    const lembur = counts.pagiSore;
+    const masuk = counts.pagi + counts.mid + counts.sore + counts.pagiSore;
+    const total = masuk + lembur;
+
+    return {
+      nip: emp.nip || '',
+      name: emp.name ? String(emp.name).toUpperCase() : '',
+      ...counts,
+      lembur,
+      masuk,
+      total,
+    };
+  });
+
+  const pagiCol = toExcelCol(summaryStartCol + 2);
+  const pagiSoreCol = toExcelCol(summaryStartCol + 5);
+  const lemburCol = toExcelCol(summaryStartCol + 10);
+  const masukCol = toExcelCol(summaryStartCol + 11);
+
+  const renderRightSectionCells = (rowNum) => {
+    if (rowNum === 8) {
+      return (
+        `<td style="${plainCell}"></td>` +
+        `<td colspan="12" style="${plainCell} text-align:center; font-size:12pt; font-weight:700; color:#000000;">JUMLAH KEHADIRAN</td>`
+      );
+    }
+
+    if (rowNum === 10) {
+      const headers = [
+        { label: 'NIP', bg: '#C5E0B3' },
+        { label: 'NAMA PEGAWAI', bg: '#C5E0B3' },
+        { label: 'PAGI', bg: '#FFFFFF' },
+        { label: 'MID', bg: '#FFFFFF' },
+        { label: 'SORE', bg: '#FFFFFF' },
+        { label: 'PAGI-SORE', bg: '#FFC000' },
+        { label: 'IJIN', bg: '#BED7EE' },
+        { label: 'SAKIT', bg: '#BED7EE' },
+        { label: 'CUTI', bg: '#F8CBAD' },
+        { label: 'OFF', bg: '#FF0000' },
+        { label: 'LEMBUR', bg: '#C5E0B3' },
+        { label: 'MASUK', bg: '#C5E0B3' },
+        { label: 'TOTAL', bg: '#C5E0B3' },
+      ];
+      return headers
+        .map(
+          (h) =>
+            `<td style="${borderCell} background-color:${h.bg}; color:#000000; font-weight:700;">${h.label}</td>`
+        )
+        .join('');
+    }
+
+    if (rowNum >= 11 && rowNum <= 10 + summaryRows) {
+      const empIdx = rowNum - 11;
+      const summary = summaries[empIdx];
+      const empCol = toExcelCol(4 + empIdx);
+      const range = `$${empCol}$5:$${empCol}$${lastDataRow}`;
+
+      const numCell = (val, bg, fmla) =>
+        `<td style="${borderCell} background-color:${bg}; color:#000000; font-weight:600;" x:num="${val}" x:fmla="${escapeHtml(
+          fmla
+        )}">${val}</td>`;
+
+      return (
+        `<td style="${borderCell} background-color:#C5E0B3; color:#000000; text-align:left; font-weight:600; mso-number-format:'\\@';">${escapeHtml(
+          summary.nip
+        )}</td>` +
+        `<td style="${borderCell} background-color:#C5E0B3; color:#000000; text-align:left; font-weight:600;">${escapeHtml(
+          summary.name
+        )}</td>` +
+        numCell(summary.pagi, '#FFFFFF', `=COUNTIF(${range},"PAGI")`) +
+        numCell(summary.mid, '#FFFFFF', `=COUNTIF(${range},"MID")`) +
+        numCell(summary.sore, '#FFFFFF', `=COUNTIF(${range},"SORE")`) +
+        numCell(summary.pagiSore, '#FFC000', `=COUNTIF(${range},"PAGI-SORE")`) +
+        numCell(summary.ijin, '#BED7EE', `=COUNTIF(${range},"IJIN")`) +
+        numCell(summary.sakit, '#BED7EE', `=COUNTIF(${range},"SAKIT")`) +
+        numCell(summary.cuti, '#F7CAAC', `=COUNTIF(${range},"CUTI")`) +
+        numCell(summary.off, '#FF0000', `=COUNTIF(${range},"OFF")`) +
+        numCell(summary.lembur, '#C5E0B3', `=${pagiSoreCol}${rowNum}`) +
+        numCell(summary.masuk, '#C5E0B3', `=SUM(${pagiCol}${rowNum}:${pagiSoreCol}${rowNum})`) +
+        numCell(summary.total, '#C5E0B3', `=${masukCol}${rowNum}+${lemburCol}${rowNum}`)
+      );
+    }
+
+    return Array.from({ length: 13 }, () => `<td style="${plainCell}"></td>`).join('');
+  };
+
+  const rowsHtml = [];
+  for (let rowNum = 1; rowNum <= totalTableRows; rowNum += 1) {
+    if (rowNum === 1) {
+      rowsHtml.push(
+        `<tr><td colspan="${titleSpan}" style="${plainCell} text-align:left; font-size:14pt; font-weight:700; color:#000000;">GS - Currency Exchange</td></tr>`
+      );
+      continue;
+    }
+
+    if (rowNum === 2) {
+      rowsHtml.push(
+        `<tr><td colspan="${titleSpan}" style="${plainCell} text-align:left; font-size:12pt; font-weight:700; color:#000000;">ABSENSI KEHADIRAN KARYAWAN</td></tr>`
+      );
+      continue;
+    }
+
+    let leftHtml = '';
+    if (rowNum === 3) {
+      leftHtml =
+        `<td style="${borderCell} background-color:#FFFF00; color:#000000; font-weight:700;">Date :</td>` +
+        `<td style="${borderCell} background-color:#FFFF00; color:#000000; font-weight:700; mso-number-format:'dd-mmm-yyyy';">${escapeHtml(
+          periodEndLabel
+        )}</td>` +
+        Array.from({ length: 1 + empColCount }, () => `<td style="${plainCell}"></td>`).join('');
+    } else if (rowNum === 4) {
+      const empHeaderCells = empCols
+        .map(
+          (emp) =>
+            `<td style="${borderCell} background-color:#C5E0B4; color:#000000; font-weight:700; min-width:96px;">${escapeHtml(
+              hasEmployees ? String(emp.name || '').toUpperCase() : ''
+            )}</td>`
+        )
+        .join('');
+      leftHtml =
+        `<td style="${borderCell} background-color:#C5E0B3; color:#000000; font-weight:700; min-width:44px;">NO</td>` +
+        `<td style="${borderCell} background-color:#C5E0B3; color:#000000; font-weight:700; min-width:110px;">DATE</td>` +
+        `<td style="${borderCell} background-color:#C5E0B3; color:#000000; font-weight:700; min-width:110px;">DAY</td>` +
+        empHeaderCells;
+    } else if (rowNum >= 5 && rowNum <= lastDataRow) {
+      const dayIdx = rowNum - 5;
+      const day = days[dayIdx];
       const dateStr = formatExcelDate(day.iso);
       const dayName = EN_WEEKDAYS[day.weekdayIndex] || '';
-
-      const empCells = employees
-        .map((emp) => {
-          const cell = resolveExportCell(emp, day, requests, attendanceRecords);
+      const empCells = matrix[dayIdx]
+        .map((cell) => {
           const weight = cell.text ? 'font-weight:600;' : '';
-          return `<td style="${baseCell} background-color:${cell.bg}; color:${cell.color}; ${weight}">${escapeHtml(
+          return `<td style="${borderCell} background-color:${cell.bg}; color:${cell.color}; ${weight}">${escapeHtml(
             cell.text
           )}</td>`;
         })
         .join('');
-
-      return (
-        `<tr>` +
-        `<td style="${baseCell} background-color:#FFFFFF; color:#000000; mso-number-format:'\\@';">${escapeHtml(
+      leftHtml =
+        `<td style="${borderCell} background-color:#FFFFFF; color:#000000;" x:num="${
+          dayIdx + 1
+        }">${dayIdx + 1}</td>` +
+        `<td style="${borderCell} background-color:#FFFFFF; color:#000000; mso-number-format:'dd-mmm-yyyy';">${escapeHtml(
           dateStr
         )}</td>` +
-        `<td style="${baseCell} background-color:#FFFFFF; color:#000000;">${escapeHtml(dayName)}</td>` +
-        `${empCells}` +
-        `</tr>`
-      );
-    })
-    .join('');
+        `<td style="${borderCell} background-color:#FFFFFF; color:#000000;">${escapeHtml(
+          dayName
+        )}</td>` +
+        empCells;
+    } else if (rowNum === joinRow) {
+      const joinCells = empCols
+        .map(
+          () =>
+            `<td style="${borderCell} background-color:#FFFF00; color:#000000; mso-number-format:'dd-mmm-yyyy';"></td>`
+        )
+        .join('');
+      leftHtml =
+        `<td style="${plainCell}"></td>` +
+        `<td style="${plainCell}"></td>` +
+        `<td style="${borderCell} background-color:#FFFF00; color:#000000; font-weight:700;">Mulai Kerja</td>` +
+        joinCells;
+    } else if (rowNum === tenureRow) {
+      const tenureCells = empCols
+        .map((_, empIdx) => {
+          const empCol = toExcelCol(4 + empIdx);
+          const fmla = `=IF(${empCol}${joinRow}="","",DATEDIF(${empCol}${joinRow},$B$3,"Y")&" Tahun, "&DATEDIF(${empCol}${joinRow},$B$3,"YM")&" Bulan, "&DATEDIF(${empCol}${joinRow},$B$3,"MD")&" Hari")`;
+          return `<td style="${borderCell} background-color:#C5E0B3; color:#000000;" x:fmla="${escapeHtml(
+            fmla
+          )}"></td>`;
+        })
+        .join('');
+      leftHtml =
+        `<td style="${plainCell}"></td>` +
+        `<td style="${plainCell}"></td>` +
+        `<td style="${borderCell} background-color:#C5E0B3; color:#000000; font-weight:700;">MASA KERJA</td>` +
+        tenureCells;
+    } else {
+      leftHtml = Array.from({ length: 3 + empColCount }, () => `<td style="${plainCell}"></td>`).join('');
+    }
+
+    const spacerHtml = `<td style="${plainCell} min-width:24px;"></td>`;
+    const rightHtml = renderRightSectionCells(rowNum);
+    rowsHtml.push(`<tr>${leftHtml}${spacerHtml}${rightHtml}</tr>`);
+  }
 
   return `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta charset="UTF-8" />
-<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Rekap Absensi</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>${escapeHtml(
+    sheetName
+  )}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
 </head>
 <body>
 <table style="border-collapse:collapse;">
-  <thead>
-    <tr>
-      <th style="${baseCell} background-color:#FFF200; color:#000000; font-weight:700; mso-number-format:'\\@';">${escapeHtml(
-        periodStartLabel
-      )}</th>
-    </tr>
-    <tr>
-      <th style="${baseCell} background-color:#D9D9D9; color:#000000; font-weight:700; min-width:104px;">DATE</th>
-      <th style="${baseCell} background-color:#D9EAD3; color:#000000; font-weight:700; min-width:104px;">DAY</th>
-      ${empHeaders}
-    </tr>
-  </thead>
   <tbody>
-    ${dataRows}
+    ${rowsHtml.join('\n    ')}
   </tbody>
 </table>
 </body>
@@ -232,10 +442,13 @@ export default function ApprovalsPage({
       type: 'application/vnd.ms-excel;charset=utf-8;',
     });
 
+    const endDateIso = days[days.length - 1].iso;
+    const endDateObj = parseIsoDate(endDateIso);
+    const endMonthSlug = ID_MONTHS_UPPER[endDateObj.getMonth()].toLowerCase();
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `rekap-absensi-${formatExcelDate(days[0].iso)}.xls`;
+    link.download = `absensi-kehadiran-${endMonthSlug}-${endDateObj.getFullYear()}.xls`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
