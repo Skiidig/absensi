@@ -7,6 +7,7 @@
 html {
   /* Reserve the page scrollbar space at all times to prevent layout shifts. */
   overflow-y: scroll;
+  scroll-behavior: smooth;
 }
 
 html,
@@ -27,6 +28,13 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button {
@@ -79,24 +87,32 @@ p {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  animation: page-enter 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: page-enter var(--dur-base) var(--ease-smooth);
 }
 
 @keyframes page-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
-    filter: blur(4px);
+    transform: translateY(6px);
   }
 
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html,
+  .matrix-wrapper,
+  .table-scroll,
+  .modal-dialog,
+  .activity-list,
+  .event-list,
+  .matrix-mobile-strip {
+    scroll-behavior: auto;
+  }
+
   .page-transition {
     animation: none;
   }
@@ -161,12 +177,20 @@ p {
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition:
+    transform var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth),
+    border-color var(--dur-fast) var(--ease-smooth),
+    color var(--dur-fast) var(--ease-smooth);
 }
 
 .nav-pill:hover {
   background: var(--bg-subtle);
   color: var(--text-primary);
+}
+
+.nav-pill:active {
+  transform: scale(0.97);
 }
 
 .nav-pill.active {
@@ -219,10 +243,17 @@ p {
   background: var(--bg-shell);
   color: var(--text-primary);
   flex-shrink: 0;
+  transition:
+    transform var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth);
 }
 
 .mobile-menu-toggle:hover {
   background: var(--bg-subtle);
+}
+
+.mobile-menu-toggle:active {
+  transform: scale(0.94);
 }
 
 .mobile-menu {
@@ -242,6 +273,14 @@ p {
   font-size: 14px;
   font-weight: 500;
   text-align: left;
+  transition:
+    transform var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth),
+    color var(--dur-fast) var(--ease-smooth);
+}
+
+.mobile-menu-item:active {
+  transform: scale(0.98);
 }
 
 .mobile-menu-item:hover {
@@ -313,12 +352,21 @@ p {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: all 0.16s ease;
+  transition:
+    transform var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth),
+    border-color var(--dur-fast) var(--ease-smooth),
+    box-shadow var(--dur-fast) var(--ease-smooth),
+    color var(--dur-fast) var(--ease-smooth);
   white-space: nowrap;
 }
 
 .btn:hover:not(:disabled) {
   background: var(--bg-subtle);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.975);
 }
 
 .btn:disabled {
@@ -463,6 +511,15 @@ p {
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
+  transition:
+    transform var(--dur-base) var(--ease-smooth),
+    box-shadow var(--dur-base) var(--ease-smooth),
+    border-color var(--dur-base) var(--ease-smooth);
+}
+
+.kpi-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
 }
 
 .kpi-label {
@@ -538,11 +595,16 @@ p {
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   font-size: 13px;
+  transition:
+    border-color var(--dur-fast) var(--ease-smooth),
+    box-shadow var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth);
 }
 
 .matrix-wrapper {
   width: 100%;
   overflow-x: auto;
+  scroll-behavior: smooth;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
@@ -1036,6 +1098,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  scroll-behavior: smooth;
 }
 
 .event-item {
@@ -1074,6 +1137,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  scroll-behavior: smooth;
 }
 
 .activity-item {
@@ -1174,10 +1238,15 @@ p {
   border-radius: var(--radius-md);
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
+  transition:
+    border-color var(--dur-fast) var(--ease-smooth),
+    box-shadow var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth);
 }
 
 .table-scroll {
   overflow-x: auto;
+  scroll-behavior: smooth;
 }
 
 .data-table {
@@ -1250,6 +1319,15 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  transition:
+    transform var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth),
+    color var(--dur-fast) var(--ease-smooth),
+    box-shadow var(--dur-fast) var(--ease-smooth);
+}
+
+.tab-btn:active {
+  transform: scale(0.97);
 }
 
 .tab-btn.active {
@@ -1321,11 +1399,17 @@ p {
   gap: 4px;
   text-align: center;
   font: inherit;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  transition:
+    transform var(--dur-fast) var(--ease-smooth),
+    box-shadow var(--dur-fast) var(--ease-smooth);
 }
 
 .calendar-day:not(.calendar-day--empty):hover {
   transform: translateY(-1px);
+}
+
+.calendar-day:not(.calendar-day--empty):active {
+  transform: scale(0.96);
 }
 
 .calendar-day.is-selected {
@@ -1466,17 +1550,20 @@ p {
   align-items: center;
   justify-content: center;
   padding: 16px;
+  animation: modalFadeIn 180ms var(--ease-smooth);
 }
 
 .modal-dialog {
   width: min(540px, 100%);
   max-height: 90vh;
   overflow-y: auto;
+  scroll-behavior: smooth;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-modal);
   padding: 22px;
+  animation: modalPopIn 220ms var(--ease-smooth);
 }
 
 .modal-header {
@@ -1507,6 +1594,17 @@ p {
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  transition:
+    transform var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth);
+}
+
+.modal-close:hover {
+  background: var(--bg-subtle);
+}
+
+.modal-close:active {
+  transform: scale(0.94);
 }
 
 .form-field {
@@ -1530,6 +1628,10 @@ p {
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   font-size: 13.5px;
+  transition:
+    border-color var(--dur-fast) var(--ease-smooth),
+    box-shadow var(--dur-fast) var(--ease-smooth),
+    background-color var(--dur-fast) var(--ease-smooth);
 }
 
 .form-field textarea {
@@ -1574,6 +1676,7 @@ p {
   display: flex;
   align-items: center;
   gap: 8px;
+  animation: toastSlideIn 210ms var(--ease-smooth);
 }
 
 .empty-state {
@@ -1641,6 +1744,8 @@ p {
     border-radius: var(--radius-lg);
     background: var(--bg-surface);
     box-shadow: var(--shadow-modal);
+    transform-origin: top right;
+    animation: menuSlideIn 170ms var(--ease-smooth);
   }
 
   .topbar-meta {
@@ -1773,6 +1878,7 @@ p {
     display: flex;
     gap: 5px;
     overflow-x: auto;
+    scroll-behavior: smooth;
     padding: 2px 1px 4px;
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
@@ -1796,7 +1902,15 @@ p {
     background: var(--bg-shell);
     color: var(--text-secondary);
     scroll-snap-align: center;
-    transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+    transition:
+      background-color var(--dur-fast) var(--ease-smooth),
+      border-color var(--dur-fast) var(--ease-smooth),
+      transform var(--dur-fast) var(--ease-smooth),
+      box-shadow var(--dur-fast) var(--ease-smooth);
+  }
+
+  .matrix-mobile-chip:active {
+    transform: scale(0.95);
   }
 
   .matrix-mobile-chip.is-today:not(.is-selected) {
@@ -2782,6 +2896,52 @@ html:has(.absen-shell) {
   pointer-events: none;
 }
 
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes menuSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .matrix-date-icon,
@@ -2791,7 +2951,11 @@ html:has(.absen-shell) {
   .matrix-empty-art,
   .matrix-table th.is-today .matrix-day-num,
   .skeleton-bar,
-  .btn--loading::after {
+  .btn--loading::after,
+  .modal-backdrop,
+  .modal-dialog,
+  .mobile-menu,
+  .toast {
     animation: none;
   }
 
@@ -2799,7 +2963,16 @@ html:has(.absen-shell) {
   .matrix-panel .toolbar-controls .btn:hover,
   .matrix-panel .toolbar-controls .btn:active,
   .matrix-table tbody tr:hover .avatar-circle,
-  .matrix-table tbody tr:hover .matrix-status-icon {
+  .matrix-table tbody tr:hover .matrix-status-icon,
+  .kpi-card:hover,
+  .btn:active:not(:disabled),
+  .nav-pill:active,
+  .tab-btn:active,
+  .modal-close:active,
+  .mobile-menu-toggle:active,
+  .mobile-menu-item:active,
+  .calendar-day:not(.calendar-day--empty):active,
+  .matrix-mobile-chip:active {
     transform: none;
   }
 }
