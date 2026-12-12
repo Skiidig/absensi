@@ -6,10 +6,10 @@ export default function FutureEvents({ requests, onOpenApprovals }) {
   const sortedRequests = [...requests].sort((a, b) => a.startDate.localeCompare(b.startDate));
 
   return (
-    <section className="panel" aria-label="Agenda Mendatang">
+    <section className="panel scroll-panel" aria-label="Status Cuti & Izin">
       <div className="panel-header">
         <div>
-          <h2>Agenda Mendatang</h2>
+          <h2>Status Cuti &amp; Izin</h2>
           <p>Jadwal dan pengajuan cuti maupun izin sakit karyawan</p>
         </div>
         {onOpenApprovals && (
@@ -22,8 +22,10 @@ export default function FutureEvents({ requests, onOpenApprovals }) {
       {sortedRequests.length === 0 ? (
         <div className="empty-state">Belum ada pengajuan atau jadwal cuti tercatat.</div>
       ) : (
-        <div className="event-list">
-          {sortedRequests.slice(0, 6).map((item) => {
+        <div
+          className={`event-list${sortedRequests.length > 6 ? ' is-desktop-scrollable' : ''}`}
+        >
+          {sortedRequests.map((item) => {
             const daysCount = countDurationDays(item.startDate, item.endDate);
             const dateLabel =
               item.startDate === item.endDate

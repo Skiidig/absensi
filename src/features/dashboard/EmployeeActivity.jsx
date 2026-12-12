@@ -15,11 +15,10 @@ export default function EmployeeActivity({ attendanceRecords }) {
       const dateCompare = String(b.date || '').localeCompare(String(a.date || ''));
       if (dateCompare !== 0) return dateCompare;
       return String(b.checkInTime || '').localeCompare(String(a.checkInTime || ''));
-    })
-    .slice(0, 6);
+    });
 
   return (
-    <section className="panel" aria-label="Aktivitas Karyawan">
+    <section className="panel scroll-panel" aria-label="Aktivitas Karyawan">
       <div className="panel-header">
         <div>
           <h2>Aktivitas Karyawan</h2>
@@ -32,7 +31,9 @@ export default function EmployeeActivity({ attendanceRecords }) {
           Belum ada aktivitas check-in. Data dari halaman absensi /absen akan tampil di sini.
         </div>
       ) : (
-        <div className="activity-list">
+        <div
+          className={`activity-list${activities.length > 6 ? ' is-desktop-scrollable' : ''}`}
+        >
           {activities.map((item) => {
             const checkIn = formatDisplayTime(item.checkInTime);
             const checkOut = formatDisplayTime(item.checkOutTime);

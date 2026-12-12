@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  formatFullDateId,
   formatShortDateId,
   getEmployeeDayStatus,
   getRecapPeriodDays,
@@ -226,10 +227,33 @@ export default function AttendanceMatrix({
       ? `${formatShortDateId(firstDay.iso)} – ${formatShortDateId(lastDay.iso)} ${endYear}`
       : `${formatShortDateId(firstDay.iso)} ${startYear} – ${formatShortDateId(lastDay.iso)} ${endYear}`;
   const wrapperRef = useRef(null);
+  const mobileStripRef = useRef(null);
   const pendingScrollToTodayRef = useRef(false);
   const [mascotPopKey, setMascotPopKey] = useState(0);
   const [todayPopKey, setTodayPopKey] = useState(0);
+  const [selectedMobileIso, setSelectedMobileIso] = useState(() =>
+    days.some((day) => day.iso === todayIso) ? todayIso : days[0].iso
+  );
   const todayDayNum = Number(todayIso?.slice(-2)) || '';
+
+  function scrollMobileStripToIso(targetIso, smooth = true) {
+    const strip = mobileStripRef.current;
+    if (!strip || !targetIso) return;
+    const chip = strip.querySelector(`[data-iso="${targetIso}"]`);
+    if (!chip) return;
+
+    const targetLeft = chip.offsetLeft - (strip.clientWidth - chip.offsetWidth) / 2;
+    const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+    const clampedLeft = Math.min(Math.max(0, targetLeft), maxScroll);
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    strip.scrollTo({
+      left: clampedLeft,
+      behavior: !smooth || prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  }
 
   function scrollToToday(daysList, targetIso) {
     const wrapper = wrapperRef.current;
@@ -256,14 +280,21 @@ export default function AttendanceMatrix({
 
   // Setiap kali periode berganti, arahkan scroll ke awal periode atau langsung ke kolom Hari Ini.
   useEffect(() => {
+    const nextMobileIso = days.some((day) => day.iso === todayIso) ? todayIso : days[0].iso;
+    setSelectedMobileIso(nextMobileIso);
+
     if (pendingScrollToTodayRef.current) {
       pendingScrollToTodayRef.current = false;
-      const rafId = requestAnimationFrame(() => scrollToToday(days, todayIso));
+      const rafId = requestAnimationFrame(() => {
+        scrollToToday(days, todayIso);
+        scrollMobileStripToIso(nextMobileIso, true);
+      });
       return () => cancelAnimationFrame(rafId);
     }
 
     if (wrapperRef.current) wrapperRef.current.scrollLeft = 0;
-    return undefined;
+    const stripRafId = requestAnimationFrame(() => scrollMobileStripToIso(nextMobileIso, false));
+    return () => cancelAnimationFrame(stripRafId);
   }, [periodStartDate, todayIso]);
 
   function handleShiftPeriod(delta) {
@@ -277,14 +308,64 @@ export default function AttendanceMatrix({
     setTodayPopKey((prev) => prev + 1);
 
     if (days.some((day) => day.iso === todayIso)) {
+      setSelectedMobileIso(todayIso);
       onResetPeriod();
       scrollToToday(days, todayIso);
+      scrollMobileStripToIso(todayIso, true);
       return;
     }
 
     pendingScrollToTodayRef.current = true;
     onResetPeriod();
   }
+
+  const activeMobileIso = days.some((day) => day.iso === selectedMobileIso)
+    ? selectedMobileIso
+    : days[0].iso;
+
+  const mobileEmployeeRows =
+    employees.length > 0
+      ? employees.map((emp) => ({
+          emp,
+          status: getEmployeeDayStatus(
+            emp,
+            activeMobileIso,
+            requests,
+            attendanceRecords,
+            undefined,
+            todayIso
+          ),
+        }))
+      : [];
+
+  const mobileDayCounts = mobileEmployeeRows.reduce(
+    (acc, { status }) => {
+      if (status.code === 'present') acc.present += 1;
+      else if (status.code === 'off') acc.off += 1;
+      else if (status.code === 'leave' || status.code === 'sick') acc.leaveSick += 1;
+      else if (status.code === 'pending') acc.pending += 1;
+      return acc;
+    },
+    { present: 0, off: 0, leaveSick: 0, pending: 0 }
+  );
+
+  const mobileDayHasStatus =
+    employees.length > 0
+      ? days.reduce((acc, day) => {
+          acc[day.iso] = employees.some((emp) => {
+            const st = getEmployeeDayStatus(
+              emp,
+              day.iso,
+              requests,
+              attendanceRecords,
+              undefined,
+              todayIso
+            );
+            return st.code !== 'not-yet';
+          });
+          return acc;
+        }, {})
+      : {};
 
   return (
     <section className="panel matrix-panel" aria-label="Rekap Kehadiran dan Jadwal Karyawan">
@@ -294,8 +375,7 @@ export default function AttendanceMatrix({
           <div>
             <h2>Rekap Kehadiran &amp; Jadwal</h2>
             <p>
-              Matriks kehadiran, cuti, izin sakit, dan jadwal OFF karyawan · Periode{' '}
-              <strong>{periodLabel}</strong>
+              Periode <strong>{periodLabel}</strong>
             </p>
           </div>
         </div>
@@ -333,13 +413,133 @@ export default function AttendanceMatrix({
           </span>
         </div>
       ) : (
-        <div
-          ref={wrapperRef}
-          className="matrix-wrapper"
-          role="region"
-          aria-label={`Matriks kehadiran periode ${periodLabel}, geser horizontal untuk melihat tanggal lainnya`}
-          tabIndex={0}
-        >
+        <>
+          <div className="matrix-mobile-view" aria-label="Rekap kehadiran harian mobile">
+            <div
+              ref={mobileStripRef}
+              className="matrix-mobile-strip"
+              role="tablist"
+              aria-label="Pilih tanggal rekap"
+            >
+              {days.map((day) => {
+                const isSelected = day.iso === activeMobileIso;
+                const isToday = day.iso === todayIso;
+                const hasStatus = Boolean(mobileDayHasStatus[day.iso]);
+                const chipClass = [
+                  'matrix-mobile-chip',
+                  isSelected ? 'is-selected' : '',
+                  isToday ? 'is-today' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+
+                return (
+                  <button
+                    key={day.iso}
+                    type="button"
+                    role="tab"
+                    data-iso={day.iso}
+                    aria-selected={isSelected}
+                    aria-label={formatFullDateId(day.iso)}
+                    className={chipClass}
+                    onClick={() => {
+                      setSelectedMobileIso(day.iso);
+                      scrollMobileStripToIso(day.iso, true);
+                    }}
+                  >
+                    <span className="matrix-mobile-chip-day">{day.weekdayShort}</span>
+                    <span className="matrix-mobile-chip-num">{day.dayNum}</span>
+                    <span
+                      className={`matrix-mobile-chip-dot${hasStatus ? ' has-status' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="matrix-mobile-summary">
+              <div className="matrix-mobile-summary-head">
+                <strong>{formatFullDateId(activeMobileIso)}</strong>
+                {activeMobileIso === todayIso && (
+                  <span className="matrix-mobile-today-tag">Hari ini</span>
+                )}
+              </div>
+              <div className="matrix-mobile-summary-pills">
+                {mobileDayCounts.present > 0 && (
+                  <span className="matrix-mobile-stat matrix-mobile-stat--present">
+                    {mobileDayCounts.present} Hadir
+                  </span>
+                )}
+                {mobileDayCounts.off > 0 && (
+                  <span className="matrix-mobile-stat matrix-mobile-stat--off">
+                    {mobileDayCounts.off} OFF
+                  </span>
+                )}
+                {mobileDayCounts.leaveSick > 0 && (
+                  <span className="matrix-mobile-stat matrix-mobile-stat--leave">
+                    {mobileDayCounts.leaveSick} Cuti/Sakit
+                  </span>
+                )}
+                {mobileDayCounts.pending > 0 && (
+                  <span className="matrix-mobile-stat matrix-mobile-stat--pending">
+                    {mobileDayCounts.pending} Menunggu/Terlambat
+                  </span>
+                )}
+                {mobileDayCounts.present === 0 &&
+                  mobileDayCounts.off === 0 &&
+                  mobileDayCounts.leaveSick === 0 &&
+                  mobileDayCounts.pending === 0 && (
+                    <span className="matrix-mobile-stat matrix-mobile-stat--empty">
+                      Belum ada catatan
+                    </span>
+                  )}
+              </div>
+            </div>
+
+            <div className="matrix-mobile-list">
+              {mobileEmployeeRows.map(({ emp, status }) => {
+                const isQuietEmpty = status.code === 'not-yet' && status.label !== 'Belum';
+                return (
+                  <div key={emp.id} className="matrix-mobile-row">
+                    <div className="matrix-mobile-emp">
+                      <div className="avatar-circle" aria-hidden="true">
+                        {emp.initials}
+                      </div>
+                      <div className="matrix-mobile-emp-text">
+                        <span className="matrix-emp-name">{emp.name}</span>
+                        <span className="matrix-emp-meta">{emp.division}</span>
+                      </div>
+                    </div>
+                    <div className="matrix-mobile-status-slot">
+                      {isQuietEmpty ? (
+                        <span
+                          className="matrix-empty-dash"
+                          title={status.label}
+                          aria-label={status.label}
+                        >
+                          —
+                        </span>
+                      ) : (
+                        <span className={`matrix-mobile-badge matrix-mobile-badge--${status.code}`}>
+                          <StatusDoodleIcon code={status.code} />
+                          <span>{status.label}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div
+            ref={wrapperRef}
+            className="matrix-wrapper"
+            role="region"
+            aria-label={`Matriks kehadiran periode ${periodLabel}, geser horizontal untuk melihat tanggal lainnya`}
+            tabIndex={0}
+          >
           <table
             className="matrix-table"
             style={{
@@ -427,6 +627,7 @@ export default function AttendanceMatrix({
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       <div className="matrix-legend" aria-label="Keterangan status">

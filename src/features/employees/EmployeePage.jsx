@@ -88,7 +88,7 @@ export default function EmployeePage({
           <div className="page-header">
             <div>
               <h1>Karyawan</h1>
-              <p>Direktori karyawan, jadwal kerja mingguan, dan rincian kehadiran (tersinkron dengan Supabase)</p>
+              <p>Direktori karyawan, jadwal kerja mingguan, dan rincian kehadiran</p>
             </div>
             <div className="page-header-actions">
               <button
@@ -134,8 +134,8 @@ export default function EmployeePage({
               </div>
             </div>
 
-            <div className="table-scroll">
-              <table className="data-table">
+            <div className="table-scroll employee-table-scroll">
+              <table className="data-table employee-table">
                 <thead>
                   <tr>
                     <th>Karyawan &amp; Divisi</th>

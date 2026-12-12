@@ -278,13 +278,70 @@ export async function upsertAttendanceRecordToDb(record) {
   return mapAttendanceFromDb(data);
 }
 
-export async function recordQrCheckOutToDb({ employeeId, date, checkOutTime }) {
+export async function recordQrCheckInToDb(record) {
   const client = assertClient();
+  const { data: existing, error: fetchError } = await client
+    .from('attendance_records')
+    .select('id, office_id, office_name, check_in_time')
+    .eq('employee_id', record.employeeId)
+    .eq('attendance_date', record.date)
+    .maybeSingle();
+
+  if (fetchError) throw fetchError;
+
+  if (existing && existing.check_in_time) {
+    if (existing.office_id && record.officeId && existing.office_id !== record.officeId) {
+      throw new Error(
+        `Anda sudah check-in hari ini di ${existing.office_name || existing.office_id}. Tidak dapat melakukan check-in di ${record.office || record.officeId}.`
+      );
+    }
+    throw new Error(
+      `Anda sudah melakukan check-in hari ini di ${existing.office_name || record.office || 'kantor tersebut'}.`
+    );
+  }
+
+  return upsertAttendanceRecordToDb({
+    ...record,
+    source: 'qr-absen',
+  });
+}
+
+export async function recordQrCheckOutToDb({
+  employeeId,
+  date,
+  officeId,
+  officeName,
+  checkOutTime,
+}) {
+  const client = assertClient();
+  const { data: existing, error: fetchError } = await client
+    .from('attendance_records')
+    .select('id, office_id, office_name, check_in_time, check_out_time')
+    .eq('employee_id', employeeId)
+    .eq('attendance_date', date)
+    .maybeSingle();
+
+  if (fetchError) throw fetchError;
+
+  if (!existing || !existing.check_in_time) {
+    throw new Error('Data check-in hari ini tidak ditemukan.');
+  }
+
+  if (existing.office_id && officeId && existing.office_id !== officeId) {
+    throw new Error(
+      `Anda sudah check-in hari ini di ${existing.office_name || existing.office_id}. Check-out tidak dapat dilakukan dari ${officeName || officeId}.`
+    );
+  }
+
+  if (existing.check_out_time) {
+    throw new Error('Check-out hari ini sudah tercatat sebelumnya.');
+  }
+
   const { data, error } = await client
     .from('attendance_records')
     .update({ check_out_time: checkOutTime })
+    .eq('id', existing.id)
     .eq('employee_id', employeeId)
-    .eq('attendance_date', date)
     .select()
     .single();
 

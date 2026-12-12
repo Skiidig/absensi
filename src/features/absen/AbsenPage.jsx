@@ -67,6 +67,21 @@ export default function AbsenPage({
       )
     : null;
 
+  const recordedOfficeId = todayRecord?.officeId || '';
+  const recordedOfficeName =
+    todayRecord?.office ||
+    offices.find((item) => item.id === recordedOfficeId)?.name ||
+    recordedOfficeId ||
+    'kantor lain';
+  const isDifferentOfficeToday = Boolean(
+    todayRecord &&
+      office &&
+      ((recordedOfficeId && recordedOfficeId !== office.id) ||
+        (!recordedOfficeId &&
+          recordedOfficeName &&
+          recordedOfficeName.trim().toLowerCase() !== office.name.trim().toLowerCase()))
+  );
+
   const handleLoginSubmit = async (event) => {
     event.preventDefault();
     setActionError('');
@@ -76,6 +91,13 @@ export default function AbsenPage({
   const handleSubmitCheckIn = async (event) => {
     event.preventDefault();
     if (!office || !currentEmployee || submittingAction) return;
+
+    if (isDifferentOfficeToday) {
+      setActionError(
+        `Anda sudah check-in hari ini di ${recordedOfficeName}. Tidak dapat check-in ulang di ${office.name}.`
+      );
+      return;
+    }
 
     const nextErrors = {};
     if (!shiftCode) {
@@ -109,7 +131,15 @@ export default function AbsenPage({
   };
 
   const handleCheckOutClick = async () => {
-    if (!todayRecord || submittingAction) return;
+    if (!todayRecord || !office || submittingAction) return;
+
+    if (isDifferentOfficeToday) {
+      setActionError(
+        `Anda sudah check-in hari ini di ${recordedOfficeName}. Check-out tidak dapat dilakukan dari ${office.name}.`
+      );
+      return;
+    }
+
     setSubmittingAction(true);
     setActionError('');
     try {
@@ -117,6 +147,8 @@ export default function AbsenPage({
         recordId: todayRecord.id,
         employeeId: todayRecord.employeeId,
         date: todayRecord.date,
+        officeId: office.id,
+        officeName: office.name,
       });
     } catch (err) {
       setActionError(err?.message || 'Gagal mencatat check-out.');
@@ -360,6 +392,70 @@ export default function AbsenPage({
     );
   };
 
+  const renderOfficeMismatchError = () => {
+    const targetOfficeId = todayRecord.officeId || office.id;
+    const shiftObj = getShiftByCode(targetOfficeId, todayRecord.shiftId, officeShifts);
+    const shiftDisplay = todayRecord.shiftLabel || shiftObj?.label || todayRecord.shiftId || '-';
+
+    return (
+      <div className="absen-stage">
+        <div className="absen-error-banner" role="alert">
+          <div>
+            <h2>Absensi Ditolak — Kantor Tidak Sesuai</h2>
+            <p>
+              {todayRecord.checkOutTime ? (
+                <>
+                  Absensi Anda hari ini sudah lengkap di <strong>{recordedOfficeName}</strong>.
+                  Tidak dapat mencatat absensi lagi melalui QR <strong>{office.name}</strong> pada
+                  tanggal yang sama.
+                </>
+              ) : (
+                <>
+                  Anda sudah check-in hari ini di <strong>{recordedOfficeName}</strong>. Tidak
+                  dapat check-in ulang atau check-out melalui QR <strong>{office.name}</strong>.
+                  Silakan scan QR di <strong>{recordedOfficeName}</strong> untuk check-out.
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="absen-summary-box">
+          <div className="absen-summary-row">
+            <span>Nama Karyawan</span>
+            <strong>{todayRecord.employeeName}</strong>
+          </div>
+          <div className="absen-summary-row">
+            <span>Kantor Tercatat</span>
+            <strong>{recordedOfficeName}</strong>
+          </div>
+          <div className="absen-summary-row">
+            <span>QR Dipindai</span>
+            <strong>{office.name}</strong>
+          </div>
+          <div className="absen-summary-row">
+            <span>Shift</span>
+            <strong>{shiftDisplay}</strong>
+          </div>
+          <div className="absen-summary-row">
+            <span>Tanggal</span>
+            <strong>{formatFullDateId(todayRecord.date)}</strong>
+          </div>
+          <div className="absen-summary-row">
+            <span>Jam Check-in</span>
+            <strong>{formatDisplayTime(todayRecord.checkInTime)}</strong>
+          </div>
+          {todayRecord.checkOutTime && (
+            <div className="absen-summary-row">
+              <span>Jam Check-out</span>
+              <strong>{formatDisplayTime(todayRecord.checkOutTime)}</strong>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <main className="absen-shell">
       <section className="absen-card" aria-label="Halaman absensi karyawan">
@@ -388,11 +484,13 @@ export default function AbsenPage({
             ? renderLoginPrompt()
             : !currentEmployee
               ? renderUnlinkedAccount()
-              : todayRecord && todayRecord.checkOutTime
-                ? renderCompletedStage()
-                : todayRecord
-                  ? renderCheckoutStage()
-                  : renderCheckInForm()}
+              : isDifferentOfficeToday
+                ? renderOfficeMismatchError()
+                : todayRecord && todayRecord.checkOutTime
+                  ? renderCompletedStage()
+                  : todayRecord
+                    ? renderCheckoutStage()
+                    : renderCheckInForm()}
 
         <footer className="absen-footer">
           <p className="absen-footer-note">

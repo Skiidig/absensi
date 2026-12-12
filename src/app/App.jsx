@@ -13,6 +13,7 @@ import {
   fetchUserProfile,
   getSession,
   onAuthStateChange,
+  recordQrCheckInToDb,
   recordQrCheckOutToDb,
   saveEmployeeToDb,
   signInWithPassword,
@@ -297,41 +298,57 @@ export default function App() {
     const todayIso = getTodayIso();
     const checkInTime = formatTimeHHMM(new Date());
 
-    const saved = await upsertAttendanceRecordToDb({
-      employeeId,
-      employeeName,
-      date: todayIso,
-      time: checkInTime,
-      checkInTime,
-      checkOutTime: null,
-      officeId,
-      office: officeName,
-      shiftId: shiftCode,
-      shiftLabel,
-      status: 'Hadir',
-      source: 'qr-absen',
-      note: '',
-    });
+    try {
+      const saved = await recordQrCheckInToDb({
+        employeeId,
+        employeeName,
+        date: todayIso,
+        time: checkInTime,
+        checkInTime,
+        checkOutTime: null,
+        officeId,
+        office: officeName,
+        shiftId: shiftCode,
+        shiftLabel,
+        status: 'Hadir',
+        source: 'qr-absen',
+        note: '',
+      });
 
-    setAttendanceRecords((prev) => {
-      const filtered = prev.filter(
-        (item) => !(item.employeeId === saved.employeeId && item.date === saved.date)
-      );
-      return [saved, ...filtered];
-    });
+      setAttendanceRecords((prev) => {
+        const filtered = prev.filter(
+          (item) => !(item.employeeId === saved.employeeId && item.date === saved.date)
+        );
+        return [saved, ...filtered];
+      });
+    } catch (err) {
+      loadWorkspaceData().catch(() => {});
+      throw err;
+    }
   };
 
-  const handleQrCheckOut = async ({ employeeId, date }) => {
+  const handleQrCheckOut = async ({ employeeId, date, officeId, officeName }) => {
     const checkOutTime = formatTimeHHMM(new Date());
-    const saved = await recordQrCheckOutToDb({ employeeId, date, checkOutTime });
+    try {
+      const saved = await recordQrCheckOutToDb({
+        employeeId,
+        date,
+        officeId,
+        officeName,
+        checkOutTime,
+      });
 
-    setAttendanceRecords((prev) =>
-      prev.map((item) =>
-        item.id === saved.id || (item.employeeId === employeeId && item.date === date)
-          ? saved
-          : item
-      )
-    );
+      setAttendanceRecords((prev) =>
+        prev.map((item) =>
+          item.id === saved.id || (item.employeeId === employeeId && item.date === date)
+            ? saved
+            : item
+        )
+      );
+    } catch (err) {
+      loadWorkspaceData().catch(() => {});
+      throw err;
+    }
   };
 
   const handleCreateLeaveRequest = async (payload) => {
