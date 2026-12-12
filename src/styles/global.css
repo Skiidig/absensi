@@ -10,12 +10,6 @@ html {
   scroll-behavior: smooth;
 }
 
-@media (min-width: 769px) {
-  html {
-    zoom: 0.9;
-  }
-}
-
 html,
 body {
   margin: 0;
@@ -71,10 +65,10 @@ p {
 
 /* App Shell Layout */
 .app-shell {
-  max-width: 1520px;
+  max-width: 1480px;
   min-height: 100vh;
   margin: 0 auto;
-  padding: 16px;
+  padding: 16px 24px 24px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;

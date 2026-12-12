@@ -9,7 +9,7 @@
   --login-card: #fdfaf5;
 
   min-height: 100svh;
-  padding: 30px;
+  padding: clamp(24px, 4.5vh, 48px) clamp(24px, 8vw, 112px);
   display: grid;
   place-items: center;
   background:
@@ -25,14 +25,14 @@
 }
 
 .login-shell {
-  width: min(1320px, 100%);
-  min-height: min(790px, calc(100svh - 60px));
+  width: min(1080px, 100%);
+  min-height: min(650px, calc(100svh - 80px));
   display: grid;
   grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
   overflow: hidden;
   background: var(--login-surface);
   border: 1px solid rgba(70, 48, 38, 0.06);
-  border-radius: 32px;
+  border-radius: 28px;
   box-shadow:
     0 40px 90px rgba(64, 40, 29, 0.16),
     0 10px 30px rgba(64, 40, 29, 0.06);
