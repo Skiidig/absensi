@@ -23,6 +23,7 @@ export default function AbsenPage({
   session,
   userProfile,
   currentEmployee,
+  isLoading = false,
   offices,
   officeShifts,
   attendanceRecords,
@@ -209,6 +210,35 @@ export default function AbsenPage({
         {authSubmitting ? 'Memproses...' : 'Masuk & Lanjutkan'}
       </button>
     </form>
+  );
+
+  const renderLoadingSkeleton = () => (
+    <div className="absen-stage absen-skeleton" aria-busy="true">
+      <div className="absen-skeleton-head">
+        <span className="skeleton-bar" style={{ width: '48%', height: '20px' }} />
+        <span className="skeleton-bar" style={{ width: '24%', height: '22px', borderRadius: '999px' }} />
+      </div>
+
+      <div className="absen-summary-box">
+        <div className="absen-skeleton-row">
+          <span className="skeleton-bar" style={{ width: '36%', height: '13px' }} />
+          <span className="skeleton-bar" style={{ width: '44%', height: '13px' }} />
+        </div>
+        <div className="absen-skeleton-row">
+          <span className="skeleton-bar" style={{ width: '28%', height: '13px' }} />
+          <span className="skeleton-bar" style={{ width: '50%', height: '13px' }} />
+        </div>
+        <div className="absen-skeleton-row">
+          <span className="skeleton-bar" style={{ width: '32%', height: '13px' }} />
+          <span className="skeleton-bar" style={{ width: '38%', height: '13px' }} />
+        </div>
+      </div>
+
+      <div className="skeleton-bar absen-skeleton-btn" />
+      <p className="absen-skeleton-caption" role="status" aria-live="polite">
+        Menyiapkan data absensi Anda...
+      </p>
+    </div>
   );
 
   const renderUnlinkedAccount = () => (
@@ -480,40 +510,44 @@ export default function AbsenPage({
 
         {!office
           ? renderUnknownOffice()
-          : !session
-            ? renderLoginPrompt()
-            : !currentEmployee
-              ? renderUnlinkedAccount()
-              : isDifferentOfficeToday
-                ? renderOfficeMismatchError()
-                : todayRecord && todayRecord.checkOutTime
-                  ? renderCompletedStage()
-                  : todayRecord
-                    ? renderCheckoutStage()
-                    : renderCheckInForm()}
+          : isLoading
+            ? renderLoadingSkeleton()
+            : !session
+              ? renderLoginPrompt()
+              : !currentEmployee
+                ? renderUnlinkedAccount()
+                : isDifferentOfficeToday
+                  ? renderOfficeMismatchError()
+                  : todayRecord && todayRecord.checkOutTime
+                    ? renderCompletedStage()
+                    : todayRecord
+                      ? renderCheckoutStage()
+                      : renderCheckInForm()}
 
-        <footer className="absen-footer">
-          <div style={{ display: 'flex', gap: '8px', width: '100%', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-sm absen-dashboard-btn"
-              style={{ flex: 1 }}
-              onClick={onOpenDashboard}
-            >
-              Buka Dashboard
-            </button>
-            {session && onSignOut && (
+        {!isLoading && (
+          <footer className="absen-footer">
+            <div style={{ display: 'flex', gap: '8px', width: '100%', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn btn-sm absen-dashboard-btn"
                 style={{ flex: 1 }}
-                onClick={onSignOut}
+                onClick={onOpenDashboard}
               >
-                Keluar
+                Buka Dashboard
               </button>
-            )}
-          </div>
-        </footer>
+              {session && onSignOut && (
+                <button
+                  type="button"
+                  className="btn btn-sm absen-dashboard-btn"
+                  style={{ flex: 1 }}
+                  onClick={onSignOut}
+                >
+                  Keluar
+                </button>
+              )}
+            </div>
+          </footer>
+        )}
       </section>
     </main>
   );

@@ -52,6 +52,8 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [userProfile, setUserProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [profileLoadedForUserId, setProfileLoadedForUserId] = useState(null);
+  const [workspaceLoadedForUserId, setWorkspaceLoadedForUserId] = useState(null);
 
   const [offices, setOffices] = useState(OFFICE_LIST);
   const [officeShifts, setOfficeShifts] = useState([]);
@@ -129,7 +131,7 @@ export default function App() {
     };
   }, []);
 
-  const loadWorkspaceData = useCallback(async () => {
+  const loadWorkspaceData = useCallback(async (targetUserId = null) => {
     setDataLoading(true);
     setDataError('');
     try {
@@ -148,16 +150,22 @@ export default function App() {
       setDataError(err?.message || 'Gagal memuat data dari Supabase.');
     } finally {
       setDataLoading(false);
+      if (targetUserId) {
+        setWorkspaceLoadedForUserId(targetUserId);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !session?.user?.id) {
+    const userId = session?.user?.id || null;
+    if (!isSupabaseConfigured || !userId) {
       setUserProfile(null);
       setEmployees([]);
       setAttendanceRecords([]);
       setRequests([]);
       setProfileLoading(false);
+      setProfileLoadedForUserId(null);
+      setWorkspaceLoadedForUserId(null);
       return undefined;
     }
 
@@ -165,17 +173,22 @@ export default function App() {
     setProfileLoading(true);
     setDataError('');
 
-    fetchUserProfile(session.user.id)
+    fetchUserProfile(userId)
       .then((profile) => {
         if (!active) return;
         setUserProfile(profile);
-        setProfileLoading(false);
+        setProfileLoadedForUserId(userId);
         if (profile) {
-          loadWorkspaceData();
+          loadWorkspaceData(userId);
+        } else {
+          setWorkspaceLoadedForUserId(userId);
         }
+        setProfileLoading(false);
       })
       .catch((err) => {
         if (!active) return;
+        setProfileLoadedForUserId(userId);
+        setWorkspaceLoadedForUserId(userId);
         setProfileLoading(false);
         setDataError(err?.message || 'Gagal memuat profil akun.');
       });
@@ -448,6 +461,14 @@ export default function App() {
     );
   }
 
+  const activeUserId = session?.user?.id || null;
+  const isProfilePending =
+    Boolean(activeUserId) && (profileLoading || profileLoadedForUserId !== activeUserId);
+  const isWorkspacePending =
+    Boolean(activeUserId && userProfile) &&
+    (dataLoading || workspaceLoadedForUserId !== activeUserId);
+  const isAbsenLoading = authLoading || isProfilePending || isWorkspacePending;
+
   const currentEmployee = userProfile?.employeeId
     ? employees.find((emp) => emp.id === userProfile.employeeId) || null
     : null;
@@ -458,6 +479,7 @@ export default function App() {
         session={session}
         userProfile={userProfile}
         currentEmployee={currentEmployee}
+        isLoading={isAbsenLoading}
         offices={offices}
         officeShifts={officeShifts}
         attendanceRecords={attendanceRecords}
@@ -475,13 +497,35 @@ export default function App() {
     );
   }
 
-  if (authLoading || profileLoading) {
+  if (authLoading || isProfilePending) {
     return (
       <main className="absen-shell">
-        <section className="absen-card">
-          <p style={{ textAlign: 'center', fontSize: '14px', color: 'var(--text-secondary)' }}>
-            Memuat sesi &amp; profil akun...
-          </p>
+        <section
+          className="absen-card auth-skeleton-card"
+          aria-label="Memuat sesi akun"
+          aria-busy="true"
+        >
+          <div className="absen-office-banner auth-skeleton-banner">
+            <span className="skeleton-bar skeleton-bar--brick" style={{ width: '42%', height: '12px' }} />
+            <span className="skeleton-bar skeleton-bar--brick" style={{ width: '64%', height: '22px', marginTop: '10px' }} />
+          </div>
+
+          <div className="absen-skeleton">
+            <div className="absen-summary-box">
+              <div className="absen-skeleton-row">
+                <span className="skeleton-bar" style={{ width: '34%', height: '13px' }} />
+                <span className="skeleton-bar" style={{ width: '46%', height: '13px' }} />
+              </div>
+              <div className="absen-skeleton-row">
+                <span className="skeleton-bar" style={{ width: '28%', height: '13px' }} />
+                <span className="skeleton-bar" style={{ width: '52%', height: '13px' }} />
+              </div>
+            </div>
+            <div className="skeleton-bar absen-skeleton-btn" />
+            <p className="absen-skeleton-caption" role="status" aria-live="polite">
+              Memuat sesi &amp; profil akun...
+            </p>
+          </div>
         </section>
       </main>
     );

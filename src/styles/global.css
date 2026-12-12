@@ -2645,6 +2645,72 @@ html:has(.absen-shell) {
   }
 }
 
+/* Skeleton Shimmer Loading (Login & /absen) */
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-bar {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #eef2f6 25%, #f8fafc 50%, #eef2f6 75%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-bar--brick {
+  background: linear-gradient(
+    90deg,
+    rgba(118, 57, 54, 0.14) 25%,
+    rgba(118, 57, 54, 0.06) 50%,
+    rgba(118, 57, 54, 0.14) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.auth-skeleton-banner {
+  min-height: 76px;
+}
+
+.absen-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.absen-skeleton-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.absen-skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.absen-skeleton-btn {
+  width: 100%;
+  height: 46px;
+  border-radius: var(--radius-md);
+}
+
+.absen-skeleton-caption {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .matrix-date-icon,
@@ -2652,7 +2718,8 @@ html:has(.absen-shell) {
   .matrix-mascot-eyes,
   .matrix-mascot-sparkle,
   .matrix-empty-art,
-  .matrix-table th.is-today .matrix-day-num {
+  .matrix-table th.is-today .matrix-day-num,
+  .skeleton-bar {
     animation: none;
   }
 
