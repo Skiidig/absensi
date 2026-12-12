@@ -2711,6 +2711,77 @@ html:has(.absen-shell) {
   text-align: center;
 }
 
+/* Workspace Skeleton Shimmer (Dashboard / Karyawan / Persetujuan HR) */
+.workspace-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.workspace-skeleton-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.workspace-skeleton-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.workspace-skeleton-table {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.workspace-skeleton-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 0.8fr;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-shell);
+}
+
+/* Shimmer Button State */
+@keyframes btnShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.btn.btn--loading,
+.login-submit.btn--loading {
+  position: relative;
+  overflow: hidden;
+  cursor: wait;
+  opacity: 0.9;
+}
+
+.btn--loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.32) 50%,
+    transparent 80%
+  );
+  animation: btnShimmer 1.25s ease-in-out infinite;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .matrix-date-icon,
@@ -2719,7 +2790,8 @@ html:has(.absen-shell) {
   .matrix-mascot-sparkle,
   .matrix-empty-art,
   .matrix-table th.is-today .matrix-day-num,
-  .skeleton-bar {
+  .skeleton-bar,
+  .btn--loading::after {
     animation: none;
   }
 

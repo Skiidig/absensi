@@ -144,7 +144,7 @@ export default function EmployeeFormModal({
           <button
             type="submit"
             form="employee-form"
-            className="btn btn-primary"
+            className={`btn btn-primary${isSubmitting ? ' btn--loading' : ''}`}
             disabled={isSubmitting}
           >
             {isSubmitting

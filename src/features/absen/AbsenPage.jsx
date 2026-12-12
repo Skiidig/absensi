@@ -206,7 +206,11 @@ export default function AbsenPage({
 
       {authError && <div className="field-error" style={{ marginBottom: '12px' }}>{authError}</div>}
 
-      <button type="submit" className="btn btn-primary absen-submit-btn" disabled={authSubmitting}>
+      <button
+        type="submit"
+        className={`btn btn-primary absen-submit-btn${authSubmitting ? ' btn--loading' : ''}`}
+        disabled={authSubmitting}
+      >
         {authSubmitting ? 'Memproses...' : 'Masuk & Lanjutkan'}
       </button>
     </form>
@@ -297,7 +301,7 @@ export default function AbsenPage({
 
       <button
         type="submit"
-        className="btn btn-primary absen-submit-btn"
+        className={`btn btn-primary absen-submit-btn${submittingAction ? ' btn--loading' : ''}`}
         disabled={submittingAction}
       >
         {submittingAction ? 'Menyimpan...' : 'Check-in'}
@@ -359,7 +363,7 @@ export default function AbsenPage({
               availability.canCheckout
                 ? 'absen-checkout-btn--ready'
                 : 'absen-checkout-btn--locked'
-            }`}
+            }${submittingAction ? ' btn--loading' : ''}`}
             onClick={handleCheckOutClick}
           >
             {submittingAction

@@ -6,46 +6,70 @@ import { countDurationDays, formatFullDateId, formatShortDateId } from '../../se
 export default function ApprovalDetailModal({ request, isOpen, onClose, onDecision }) {
   const [note, setNote] = useState(request?.decisionNote || '');
   const [error, setError] = useState('');
+  const [submittingDecision, setSubmittingDecision] = useState(null);
 
   if (!request) return null;
 
+  const isSubmitting = Boolean(submittingDecision);
   const duration = countDurationDays(request.startDate, request.endDate);
   const dateRangeText =
     request.startDate === request.endDate
       ? formatFullDateId(request.startDate)
       : `${formatShortDateId(request.startDate)} – ${formatShortDateId(request.endDate)}`;
 
-  const handleApprove = () => {
+  const handleApprove = async () => {
+    if (isSubmitting) return;
     setError('');
-    onDecision(request.id, 'Disetujui', note.trim() || 'Disetujui oleh HR.');
+    setSubmittingDecision('approve');
+    try {
+      await onDecision(request.id, 'Disetujui', note.trim() || 'Disetujui oleh HR.');
+    } finally {
+      setSubmittingDecision(null);
+    }
   };
 
-  const handleReject = () => {
+  const handleReject = async () => {
+    if (isSubmitting) return;
     if (!note.trim()) {
       setError('Alasan penolakan wajib diisi agar karyawan mengetahui pertimbangannya.');
       return;
     }
     setError('');
-    onDecision(request.id, 'Ditolak', note.trim());
+    setSubmittingDecision('reject');
+    try {
+      await onDecision(request.id, 'Ditolak', note.trim());
+    } finally {
+      setSubmittingDecision(null);
+    }
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={isSubmitting ? () => {} : onClose}
       title="Tinjau Pengajuan"
       subtitle={`Diajukan oleh ${request.employeeName} · ${request.division}`}
       footer={
         request.status === 'Menunggu' ? (
           <>
-            <button type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" onClick={onClose} disabled={isSubmitting}>
               Tutup
             </button>
-            <button type="button" className="btn btn-danger" onClick={handleReject}>
-              Tolak
+            <button
+              type="button"
+              className={`btn btn-danger${submittingDecision === 'reject' ? ' btn--loading' : ''}`}
+              onClick={handleReject}
+              disabled={isSubmitting}
+            >
+              {submittingDecision === 'reject' ? 'Menyimpan...' : 'Tolak'}
             </button>
-            <button type="button" className="btn btn-success" onClick={handleApprove}>
-              Setujui
+            <button
+              type="button"
+              className={`btn btn-success${submittingDecision === 'approve' ? ' btn--loading' : ''}`}
+              onClick={handleApprove}
+              disabled={isSubmitting}
+            >
+              {submittingDecision === 'approve' ? 'Menyimpan...' : 'Setujui'}
             </button>
           </>
         ) : (

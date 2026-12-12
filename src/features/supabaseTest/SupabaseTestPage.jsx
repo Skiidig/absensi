@@ -65,6 +65,19 @@ export default function SupabaseTestPage({ onOpenDashboard }) {
               <strong>{loading ? 'Memuat...' : error ? 'Error' : 'Terhubung'}</strong>
             </div>
 
+            {loading && (
+              <div className="absen-skeleton" aria-busy="true">
+                <div className="absen-skeleton-row">
+                  <span className="skeleton-bar" style={{ width: '44%', height: '13px' }} />
+                  <span className="skeleton-bar" style={{ width: '36%', height: '13px' }} />
+                </div>
+                <div className="absen-skeleton-row">
+                  <span className="skeleton-bar" style={{ width: '58%', height: '13px' }} />
+                  <span className="skeleton-bar" style={{ width: '28%', height: '13px' }} />
+                </div>
+              </div>
+            )}
+
             {error && (
               <div style={{ fontSize: '13px', color: '#dc2626', lineHeight: 1.5 }}>
                 <strong>Error:</strong> {error}
@@ -96,7 +109,7 @@ export default function SupabaseTestPage({ onOpenDashboard }) {
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <button
             type="button"
-            className="btn btn-primary"
+            className={`btn btn-primary${loading ? ' btn--loading' : ''}`}
             style={{ flex: 1 }}
             onClick={getTodos}
             disabled={!isSupabaseConfigured || loading}

@@ -159,8 +159,8 @@ export default function DashboardPage({
           isOpen={isAttendanceModalOpen}
           onClose={() => setIsAttendanceModalOpen(false)}
           employees={employees}
-          onSaveAttendance={(record) => {
-            onSaveAttendance(record);
+          onSaveAttendance={async (record) => {
+            await onSaveAttendance(record);
             setIsAttendanceModalOpen(false);
           }}
         />

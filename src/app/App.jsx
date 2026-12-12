@@ -624,9 +624,42 @@ export default function App() {
         </div>
       )}
 
-      {dataLoading && employees.length === 0 ? (
-        <div className="panel">
-          <div className="empty-state">Memuat data dari Supabase...</div>
+      {isWorkspacePending && employees.length === 0 ? (
+        <div className="workspace-skeleton" aria-label="Memuat data workspace" aria-busy="true">
+          <div className="workspace-skeleton-header">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: '1 1 240px' }}>
+              <span className="skeleton-bar" style={{ width: '180px', height: '24px' }} />
+              <span className="skeleton-bar" style={{ width: '260px', maxWidth: '80%', height: '14px' }} />
+            </div>
+            <span className="skeleton-bar" style={{ width: '132px', height: '38px', borderRadius: '12px' }} />
+          </div>
+
+          <div className="kpi-grid">
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="kpi-card workspace-skeleton-kpi">
+                <span className="skeleton-bar" style={{ width: '58%', height: '13px' }} />
+                <span className="skeleton-bar" style={{ width: '36%', height: '28px' }} />
+                <span className="skeleton-bar" style={{ width: '72%', height: '12px' }} />
+              </div>
+            ))}
+          </div>
+
+          <section className="panel workspace-skeleton-table">
+            <div className="absen-skeleton-head">
+              <span className="skeleton-bar" style={{ width: '210px', height: '18px' }} />
+              <span className="skeleton-bar" style={{ width: '140px', height: '30px', borderRadius: '10px' }} />
+            </div>
+            {[0, 1, 2, 3].map((rowIdx) => (
+              <div key={rowIdx} className="workspace-skeleton-row">
+                <span className="skeleton-bar" style={{ width: '78%', height: '14px' }} />
+                <span className="skeleton-bar" style={{ width: '64%', height: '14px' }} />
+                <span className="skeleton-bar" style={{ width: '68%', height: '22px', borderRadius: '999px' }} />
+              </div>
+            ))}
+            <p className="absen-skeleton-caption" role="status" aria-live="polite">
+              Menyiapkan data...
+            </p>
+          </section>
         </div>
       ) : (
         <div className="page-transition" key={effectiveActivePage}>

@@ -26,6 +26,7 @@ export default function AttendanceRecordModal({
   const [status, setStatus] = useState('Hadir');
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const requiresTime = status === 'Hadir' || status === 'Terlambat';
 
@@ -41,40 +42,45 @@ export default function AttendanceRecordModal({
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!validate()) return;
+    if (isSubmitting || !validate()) return;
 
     const selectedEmp = employees.find((emp) => emp.id === employeeId);
-    onSaveAttendance({
-      id: `att-${employeeId}-${date}`,
-      employeeId,
-      employeeName: selectedEmp?.name || '',
-      date,
-      time: time || '',
-      status,
-      note: note.trim(),
-    });
+    setIsSubmitting(true);
+    try {
+      await onSaveAttendance({
+        id: `att-${employeeId}-${date}`,
+        employeeId,
+        employeeName: selectedEmp?.name || '',
+        date,
+        time: time || '',
+        status,
+        note: note.trim(),
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={isSubmitting ? () => {} : onClose}
       title="Catat Absensi"
       subtitle="Pilih karyawan, tanggal, waktu, dan status absensi untuk disimpan ke penyimpanan lokal."
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose} disabled={isSubmitting}>
             Batal
           </button>
           <button
             type="submit"
             form="attendance-record-form"
-            className="btn btn-primary"
-            disabled={employees.length === 0}
+            className={`btn btn-primary${isSubmitting ? ' btn--loading' : ''}`}
+            disabled={employees.length === 0 || isSubmitting}
           >
-            Simpan Absensi
+            {isSubmitting ? 'Menyimpan...' : 'Simpan Absensi'}
           </button>
         </>
       }

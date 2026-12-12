@@ -287,7 +287,11 @@ export default function LoginPage({ onLogin, isSubmitting = false, errorMessage 
                 </div>
               )}
 
-              <button type="submit" className="login-submit" disabled={isSubmitting}>
+              <button
+                type="submit"
+                className={`login-submit${isSubmitting ? ' btn--loading' : ''}`}
+                disabled={isSubmitting}
+              >
                 {isSubmitting ? 'Memproses...' : 'Continue'}
               </button>
             </form>

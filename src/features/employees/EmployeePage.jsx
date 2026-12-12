@@ -60,8 +60,8 @@ export default function EmployeePage({
     setIsAttendanceModalOpen(true);
   };
 
-  const handleLeaveSubmit = (payload) => {
-    onSubmitRequest(payload);
+  const handleLeaveSubmit = async (payload) => {
+    await onSubmitRequest(payload);
     setIsLeaveModalOpen(false);
   };
 
@@ -269,8 +269,8 @@ export default function EmployeePage({
           onClose={() => setIsAttendanceModalOpen(false)}
           employees={employees}
           defaultEmployeeId={attendanceEmployeeId}
-          onSaveAttendance={(record) => {
-            onSaveAttendance(record);
+          onSaveAttendance={async (record) => {
+            await onSaveAttendance(record);
             setIsAttendanceModalOpen(false);
           }}
         />

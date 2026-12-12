@@ -21,6 +21,7 @@ export default function LeaveRequestModal({
   const [endDate, setEndDate] = useState(todayIso);
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleEmployeeChange = (nextId) => {
     setEmployeeId(nextId);
@@ -49,39 +50,44 @@ export default function LeaveRequestModal({
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!validate()) return;
+    if (isSubmitting || !validate()) return;
 
-    onSubmitRequest({
-      employeeId,
-      employeeName: employeeName.trim(),
-      division: division.trim() || 'Umum',
-      type,
-      startDate,
-      endDate,
-      reason: reason.trim(),
-    });
+    setIsSubmitting(true);
+    try {
+      await onSubmitRequest({
+        employeeId,
+        employeeName: employeeName.trim(),
+        division: division.trim() || 'Umum',
+        type,
+        startDate,
+        endDate,
+        reason: reason.trim(),
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={isSubmitting ? () => {} : onClose}
       title="Ajukan Cuti / Izin Sakit"
       subtitle="Data diri terisi otomatis jika tersedia dari profil. Periksa sebelum mengirim."
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose} disabled={isSubmitting}>
             Batal
           </button>
           <button
             type="submit"
             form="leave-request-form"
-            className="btn btn-primary"
-            disabled={employees.length === 0}
+            className={`btn btn-primary${isSubmitting ? ' btn--loading' : ''}`}
+            disabled={employees.length === 0 || isSubmitting}
           >
-            Kirim Pengajuan
+            {isSubmitting ? 'Mengirim...' : 'Kirim Pengajuan'}
           </button>
         </>
       }

@@ -402,8 +402,8 @@ export default function ApprovalsPage({
 
   const selectedRequest = requests.find((r) => r.id === selectedRequestId) || null;
 
-  const handleDecision = (requestId, nextStatus, note) => {
-    onDecision(requestId, nextStatus, note);
+  const handleDecision = async (requestId, nextStatus, note) => {
+    await onDecision(requestId, nextStatus, note);
     setSelectedRequestId(null);
   };
 
