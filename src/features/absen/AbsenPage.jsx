@@ -493,10 +493,6 @@ export default function AbsenPage({
                     : renderCheckInForm()}
 
         <footer className="absen-footer">
-          <p className="absen-footer-note">
-            Terhubung ke database Supabase secara realtime. Status kehadiran langsung diperbarui di
-            Dashboard.
-          </p>
           <div style={{ display: 'flex', gap: '8px', width: '100%', flexWrap: 'wrap' }}>
             <button
               type="button"
