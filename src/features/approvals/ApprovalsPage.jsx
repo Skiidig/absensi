@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
-import { PlusIcon, SearchIcon } from '../../components/common/Icons.jsx';
+import { MapPinIcon, PlusIcon, SearchIcon } from '../../components/common/Icons.jsx';
 import {
   countDurationDays,
   formatShortDateId,
@@ -10,6 +10,7 @@ import {
 } from '../../services/attendanceService.js';
 import EmployeeFormModal from '../employees/EmployeeFormModal.jsx';
 import ApprovalDetailModal from './ApprovalDetailModal.jsx';
+import OfficeLocationModal from './OfficeLocationModal.jsx';
 
 const TABS = ['Menunggu', 'Disetujui', 'Ditolak'];
 
@@ -376,13 +377,16 @@ export default function ApprovalsPage({
   requests,
   employees = [],
   attendanceRecords = [],
+  offices = [],
   onDecision,
   onSaveEmployee,
+  onUpdateOfficeLocation,
 }) {
   const [activeTab, setActiveTab] = useState('Menunggu');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRequestId, setSelectedRequestId] = useState(null);
   const [isEmployeeFormOpen, setIsEmployeeFormOpen] = useState(false);
+  const [isOfficeLocationOpen, setIsOfficeLocationOpen] = useState(false);
 
   const counts = TABS.reduce((acc, tab) => {
     acc[tab] = requests.filter((r) => r.status === tab).length;
@@ -463,6 +467,14 @@ export default function ApprovalsPage({
           <p>Tinjau pengajuan cuti dan izin sakit karyawan (tersinkron dengan Supabase)</p>
         </div>
         <div className="page-header-actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setIsOfficeLocationOpen(true)}
+          >
+            <MapPinIcon />
+            <span>Lokasi Kantor</span>
+          </button>
           <button
             type="button"
             className="btn"
@@ -584,6 +596,15 @@ export default function ApprovalsPage({
           onClose={() => setIsEmployeeFormOpen(false)}
           employee={null}
           onSaveEmployee={handleEmployeeSave}
+        />
+      )}
+
+      {isOfficeLocationOpen && (
+        <OfficeLocationModal
+          isOpen={isOfficeLocationOpen}
+          onClose={() => setIsOfficeLocationOpen(false)}
+          offices={offices}
+          onSaveOfficeLocation={onUpdateOfficeLocation}
         />
       )}
 

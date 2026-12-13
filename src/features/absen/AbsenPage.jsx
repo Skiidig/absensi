@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   CalendarIcon,
   CheckCircleIcon,
   ClockIcon,
+  MapPinIcon,
 } from '../../components/common/Icons.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import { formatFullDateId, getTodayIso } from '../../services/attendanceService.js';
+import {
+  evaluateOfficeGeofence,
+  formatDistanceMeters,
+  hasOfficeGeofence,
+  requestCurrentPosition,
+} from './geoUtils.js';
 import {
   formatTimeHHMM,
   getCheckoutAvailability,
@@ -48,6 +55,14 @@ export default function AbsenPage({
   const [submittingAction, setSubmittingAction] = useState(false);
   const [actionError, setActionError] = useState('');
   const [errors, setErrors] = useState({});
+  const [geoState, setGeoState] = useState({
+    status: 'idle',
+    coords: null,
+    distanceMeters: null,
+    radiusMeters: null,
+    accuracyMeters: null,
+    message: '',
+  });
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -55,6 +70,54 @@ export default function AbsenPage({
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const isGeofenceRequired = hasOfficeGeofence(office);
+
+  const checkOfficeLocation = useCallback(async () => {
+    if (!office || !hasOfficeGeofence(office)) {
+      setGeoState({
+        status: 'idle',
+        coords: null,
+        distanceMeters: null,
+        radiusMeters: null,
+        accuracyMeters: null,
+        message: '',
+      });
+      return null;
+    }
+
+    setGeoState((prev) => ({
+      ...prev,
+      status: 'checking',
+      message: 'Memeriksa lokasi GPS perangkat...',
+    }));
+
+    try {
+      const coords = await requestCurrentPosition();
+      const result = evaluateOfficeGeofence(office, coords);
+      const nextState = {
+        status: result.allowed ? 'inside' : 'outside',
+        coords,
+        distanceMeters: result.distanceMeters,
+        radiusMeters: result.radiusMeters,
+        accuracyMeters: result.accuracyMeters,
+        message: result.message,
+      };
+      setGeoState(nextState);
+      return nextState;
+    } catch (err) {
+      const failState = {
+        status: 'error',
+        coords: null,
+        distanceMeters: null,
+        radiusMeters: Number(office.radiusMeters) || null,
+        accuracyMeters: null,
+        message: err?.message || 'Gagal membaca lokasi GPS.',
+      };
+      setGeoState(failState);
+      return failState;
+    }
+  }, [office]);
 
   const availableShifts = office ? getShiftsForOffice(office.id, officeShifts) : [];
 
@@ -82,6 +145,28 @@ export default function AbsenPage({
           recordedOfficeName &&
           recordedOfficeName.trim().toLowerCase() !== office.name.trim().toLowerCase()))
   );
+
+  useEffect(() => {
+    if (
+      !isGeofenceRequired ||
+      isLoading ||
+      !session ||
+      !currentEmployee ||
+      isDifferentOfficeToday ||
+      (todayRecord && todayRecord.checkOutTime)
+    ) {
+      return;
+    }
+    checkOfficeLocation();
+  }, [
+    isGeofenceRequired,
+    isLoading,
+    session,
+    currentEmployee?.id,
+    isDifferentOfficeToday,
+    todayRecord?.checkOutTime,
+    checkOfficeLocation,
+  ]);
 
   const handleLoginSubmit = async (event) => {
     event.preventDefault();
@@ -113,6 +198,17 @@ export default function AbsenPage({
       return;
     }
 
+    if (isGeofenceRequired) {
+      const latestGeo =
+        geoState.status === 'inside' && geoState.coords ? geoState : await checkOfficeLocation();
+      if (!latestGeo || latestGeo.status !== 'inside') {
+        setActionError(
+          latestGeo?.message || `Anda harus berada di dalam radius ${office.name} untuk check-in.`
+        );
+        return;
+      }
+    }
+
     setSubmittingAction(true);
     setActionError('');
     try {
@@ -123,6 +219,7 @@ export default function AbsenPage({
         officeName: office.name,
         shiftCode: selectedShift.code,
         shiftLabel: selectedShift.label,
+        coords: geoState.coords,
       });
     } catch (err) {
       setActionError(err?.message || 'Gagal mencatat check-in.');
@@ -141,6 +238,17 @@ export default function AbsenPage({
       return;
     }
 
+    if (isGeofenceRequired) {
+      const latestGeo =
+        geoState.status === 'inside' && geoState.coords ? geoState : await checkOfficeLocation();
+      if (!latestGeo || latestGeo.status !== 'inside') {
+        setActionError(
+          latestGeo?.message || `Anda harus berada di dalam radius ${office.name} untuk check-out.`
+        );
+        return;
+      }
+    }
+
     setSubmittingAction(true);
     setActionError('');
     try {
@@ -150,6 +258,7 @@ export default function AbsenPage({
         date: todayRecord.date,
         officeId: office.id,
         officeName: office.name,
+        coords: geoState.coords,
       });
     } catch (err) {
       setActionError(err?.message || 'Gagal mencatat check-out.');
@@ -260,6 +369,72 @@ export default function AbsenPage({
     </div>
   );
 
+  const renderGeofenceStatus = () => {
+    if (!isGeofenceRequired) return null;
+
+    if (geoState.status === 'checking' || geoState.status === 'idle') {
+      return (
+        <div className="absen-geo-box absen-geo-box--checking" role="status" aria-live="polite">
+          <div className="absen-geo-head">
+            <span className="absen-geo-title">
+              <MapPinIcon />
+              <strong>Memeriksa Lokasi GPS...</strong>
+            </span>
+          </div>
+          <span className="skeleton-bar" style={{ width: '78%', height: '12px' }} />
+        </div>
+      );
+    }
+
+    if (geoState.status === 'inside') {
+      return (
+        <div className="absen-geo-box absen-geo-box--ok" role="status" aria-live="polite">
+          <div className="absen-geo-head">
+            <span className="absen-geo-title">
+              <MapPinIcon />
+              <strong>Di Dalam Area Kantor</strong>
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={checkOfficeLocation}
+              disabled={submittingAction}
+            >
+              Perbarui Lokasi
+            </button>
+          </div>
+          <p className="absen-geo-meta">
+            Jarak {formatDistanceMeters(geoState.distanceMeters)} (batas {geoState.radiusMeters} m
+            {geoState.accuracyMeters ? ` · akurasi GPS ±${geoState.accuracyMeters} m` : ''}).
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="absen-error-banner absen-geo-error" role="alert">
+        <MapPinIcon />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h2>
+            {geoState.status === 'outside'
+              ? 'Di Luar Radius Kantor'
+              : 'Lokasi GPS Tidak Tersedia'}
+          </h2>
+          <p>{geoState.message}</p>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ marginTop: '10px' }}
+            onClick={checkOfficeLocation}
+            disabled={submittingAction}
+          >
+            Perbarui Lokasi
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   const renderCheckInForm = () => (
     <form className="absen-form" onSubmit={handleSubmitCheckIn} noValidate>
       <div className="absen-summary-box" style={{ marginBottom: '14px' }}>
@@ -293,16 +468,21 @@ export default function AbsenPage({
         {errors.shiftCode && <div className="field-error">{errors.shiftCode}</div>}
       </div>
 
+      {renderGeofenceStatus()}
+
       {actionError && (
-        <div className="field-error" style={{ marginBottom: '12px' }}>
+        <div className="field-error" style={{ marginTop: '10px', marginBottom: '4px' }}>
           {actionError}
         </div>
       )}
 
       <button
         type="submit"
+        style={{ marginTop: '12px' }}
         className={`btn btn-primary absen-submit-btn${submittingAction ? ' btn--loading' : ''}`}
-        disabled={submittingAction}
+        disabled={
+          submittingAction || (isGeofenceRequired && geoState.status !== 'inside')
+        }
       >
         {submittingAction ? 'Menyimpan...' : 'Check-in'}
       </button>
@@ -353,14 +533,20 @@ export default function AbsenPage({
           </div>
         </div>
 
+        {renderGeofenceStatus()}
+
         {actionError && <div className="field-error">{actionError}</div>}
 
         <div className="absen-checkout-actions">
           <button
             type="button"
-            disabled={!availability.canCheckout || submittingAction}
+            disabled={
+              !availability.canCheckout ||
+              submittingAction ||
+              (isGeofenceRequired && geoState.status !== 'inside')
+            }
             className={`btn absen-checkout-btn ${
-              availability.canCheckout
+              availability.canCheckout && (!isGeofenceRequired || geoState.status === 'inside')
                 ? 'absen-checkout-btn--ready'
                 : 'absen-checkout-btn--locked'
             }${submittingAction ? ' btn--loading' : ''}`}

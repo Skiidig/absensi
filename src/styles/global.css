@@ -2576,7 +2576,195 @@ html:has(.absen-shell) {
   color: var(--text-muted);
 }
 
+/* Geofencing GPS Banner (/absen) & Pengaturan Lokasi Kantor (Persetujuan HR) */
+.absen-geo-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-shell);
+}
+
+.absen-geo-box--ok {
+  background: var(--status-present-bg);
+  border-color: var(--status-present-border);
+  color: var(--status-present-text);
+}
+
+.absen-geo-box--checking {
+  color: var(--text-secondary);
+}
+
+.absen-geo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.absen-geo-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.absen-geo-title svg {
+  flex-shrink: 0;
+}
+
+.absen-geo-meta {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.absen-geo-error svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.office-geo-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.office-geo-note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-shell);
+  border: 1px solid var(--border-subtle);
+}
+
+.office-geo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.office-geo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-shell);
+}
+
+.office-geo-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.office-geo-name {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.office-geo-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.office-geo-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.office-geo-pill--active {
+  background: var(--status-present-bg);
+  color: var(--status-present-text);
+  border: 1px solid var(--status-present-border);
+}
+
+.office-geo-pill--idle {
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+
+.office-geo-accuracy {
+  font-size: 11.5px;
+  color: var(--accent-brick);
+  font-weight: 500;
+}
+
+.office-geo-capture-btn {
+  flex-shrink: 0;
+}
+
+.office-geo-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.office-geo-fields .form-field {
+  margin-bottom: 0;
+}
+
+.office-geo-fields .form-field label {
+  font-size: 11.5px;
+  margin-bottom: 4px;
+}
+
+.office-geo-fields .form-field input {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.office-geo-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.office-geo-feedback .field-error {
+  margin-top: 0;
+}
+
+.office-geo-saved {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--status-present-text);
+}
+
+.office-geo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 @media (max-width: 560px) {
+  .office-geo-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .office-geo-capture-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
   .absen-shell {
     padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
     align-items: center;

@@ -19,6 +19,7 @@ import {
   signInWithPassword,
   signOut,
   subscribeToWorkspaceChanges,
+  updateOfficeLocationInDb,
   upsertAttendanceRecordToDb,
 } from '../services/supabaseRepository.js';
 import { isSupabaseConfigured, supabaseConfigError } from '../utils/supabase.js';
@@ -307,6 +308,7 @@ export default function App() {
     officeName,
     shiftCode,
     shiftLabel,
+    coords,
   }) => {
     const todayIso = getTodayIso();
     const checkInTime = formatTimeHHMM(new Date());
@@ -326,6 +328,7 @@ export default function App() {
         status: 'Hadir',
         source: 'qr-absen',
         note: '',
+        coords,
       });
 
       setAttendanceRecords((prev) => {
@@ -340,7 +343,7 @@ export default function App() {
     }
   };
 
-  const handleQrCheckOut = async ({ employeeId, date, officeId, officeName }) => {
+  const handleQrCheckOut = async ({ employeeId, date, officeId, officeName, coords }) => {
     const checkOutTime = formatTimeHHMM(new Date());
     try {
       const saved = await recordQrCheckOutToDb({
@@ -349,6 +352,7 @@ export default function App() {
         officeId,
         officeName,
         checkOutTime,
+        coords,
       });
 
       setAttendanceRecords((prev) =>
@@ -360,6 +364,24 @@ export default function App() {
       );
     } catch (err) {
       loadWorkspaceData().catch(() => {});
+      throw err;
+    }
+  };
+
+  const handleUpdateOfficeLocation = async (payload) => {
+    try {
+      const updated = await updateOfficeLocationInDb(payload);
+      setOffices((prev) =>
+        prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+      );
+      if (updated.radiusMeters) {
+        showToast(`Lokasi GPS ${updated.name} (${updated.radiusMeters} m) disimpan.`);
+      } else {
+        showToast(`Radius GPS untuk ${updated.name} dinonaktifkan.`);
+      }
+      return updated;
+    } catch (err) {
+      showToast(err?.message || 'Gagal menyimpan lokasi kantor.');
       throw err;
     }
   };
@@ -692,8 +714,10 @@ export default function App() {
                   requests={requests}
                   employees={employees}
                   attendanceRecords={attendanceRecords}
+                  offices={offices}
                   onDecision={handleApprovalDecision}
                   onSaveEmployee={handleSaveEmployee}
+                  onUpdateOfficeLocation={handleUpdateOfficeLocation}
                 />
               )}
             </>

@@ -1,0 +1,280 @@
+import { useEffect, useState } from 'react';
+import Modal from '../../components/common/Modal.jsx';
+import { MapPinIcon } from '../../components/common/Icons.jsx';
+import {
+  DEFAULT_OFFICE_RADIUS_METERS,
+  hasOfficeGeofence,
+  requestCurrentPosition,
+} from '../absen/geoUtils.js';
+
+function OfficeLocationRow({ office, onSaveOfficeLocation }) {
+  const isConfigured = hasOfficeGeofence(office);
+  const [latitude, setLatitude] = useState(() =>
+    office.latitude !== null && office.latitude !== undefined ? String(office.latitude) : ''
+  );
+  const [longitude, setLongitude] = useState(() =>
+    office.longitude !== null && office.longitude !== undefined ? String(office.longitude) : ''
+  );
+  const [radiusMeters, setRadiusMeters] = useState(() =>
+    office.radiusMeters ? String(office.radiusMeters) : String(DEFAULT_OFFICE_RADIUS_METERS)
+  );
+  const [locating, setLocating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [accuracyText, setAccuracyText] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [savedMsg, setSavedMsg] = useState('');
+
+  useEffect(() => {
+    setLatitude(
+      office.latitude !== null && office.latitude !== undefined ? String(office.latitude) : ''
+    );
+    setLongitude(
+      office.longitude !== null && office.longitude !== undefined ? String(office.longitude) : ''
+    );
+    setRadiusMeters(
+      office.radiusMeters ? String(office.radiusMeters) : String(DEFAULT_OFFICE_RADIUS_METERS)
+    );
+  }, [office.latitude, office.longitude, office.radiusMeters]);
+
+  const handleCaptureGps = async () => {
+    if (locating || saving) return;
+    setLocating(true);
+    setErrorMsg('');
+    setSavedMsg('');
+    setAccuracyText('');
+    try {
+      const coords = await requestCurrentPosition();
+      setLatitude(Number(coords.latitude).toFixed(6));
+      setLongitude(Number(coords.longitude).toFixed(6));
+      if (!radiusMeters || Number(radiusMeters) <= 0) {
+        setRadiusMeters(String(DEFAULT_OFFICE_RADIUS_METERS));
+      }
+      if (Number.isFinite(Number(coords.accuracy))) {
+        setAccuracyText(`Lokasi terdeteksi · akurasi ±${Math.round(Number(coords.accuracy))} m`);
+      } else {
+        setAccuracyText('Lokasi terdeteksi dari perangkat ini.');
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Gagal mengambil lokasi GPS perangkat.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (saving || locating) return;
+    setErrorMsg('');
+    setSavedMsg('');
+
+    const parsedLat = Number(String(latitude).replace(',', '.').trim());
+    const parsedLng = Number(String(longitude).replace(',', '.').trim());
+    const parsedRadius = Math.round(Number(String(radiusMeters).trim()));
+
+    if (
+      latitude === '' ||
+      longitude === '' ||
+      !Number.isFinite(parsedLat) ||
+      parsedLat < -90 ||
+      parsedLat > 90
+    ) {
+      setErrorMsg('Latitude tidak valid (harus antara -90 sampai 90).');
+      return;
+    }
+    if (!Number.isFinite(parsedLng) || parsedLng < -180 || parsedLng > 180) {
+      setErrorMsg('Longitude tidak valid (harus antara -180 sampai 180).');
+      return;
+    }
+    if (!Number.isFinite(parsedRadius) || parsedRadius < 10 || parsedRadius > 5000) {
+      setErrorMsg('Radius harus antara 10 sampai 5000 meter.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await onSaveOfficeLocation({
+        officeId: office.id,
+        latitude: parsedLat,
+        longitude: parsedLng,
+        radiusMeters: parsedRadius,
+      });
+      setSavedMsg(`Tersimpan (${parsedRadius} m).`);
+      setAccuracyText('');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Gagal menyimpan lokasi kantor.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClear = async () => {
+    if (saving || locating) return;
+    setErrorMsg('');
+    setSavedMsg('');
+    setSaving(true);
+    try {
+      await onSaveOfficeLocation({
+        officeId: office.id,
+        latitude: null,
+        longitude: null,
+        radiusMeters: null,
+      });
+      setLatitude('');
+      setLongitude('');
+      setRadiusMeters(String(DEFAULT_OFFICE_RADIUS_METERS));
+      setAccuracyText('');
+      setSavedMsg('Radius GPS dinonaktifkan.');
+    } catch (err) {
+      setErrorMsg(err?.message || 'Gagal mereset lokasi kantor.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="office-geo-card">
+      <div className="office-geo-head">
+        <div>
+          <strong className="office-geo-name">{office.name}</strong>
+          <div className="office-geo-status-row">
+            <span
+              className={`office-geo-pill ${
+                isConfigured ? 'office-geo-pill--active' : 'office-geo-pill--idle'
+              }`}
+            >
+              {isConfigured ? `Radius Aktif · ${office.radiusMeters} m` : 'Belum Diset'}
+            </span>
+            {accuracyText && <span className="office-geo-accuracy">{accuracyText}</span>}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className={`btn btn-sm office-geo-capture-btn${locating ? ' btn--loading' : ''}`}
+          onClick={handleCaptureGps}
+          disabled={locating || saving}
+        >
+          <MapPinIcon />
+          <span>{locating ? 'Membaca GPS...' : 'Ambil Lokasi Saya'}</span>
+        </button>
+      </div>
+
+      <div className="office-geo-fields">
+        <div className="form-field">
+          <label htmlFor={`geo-lat-${office.id}`}>Latitude</label>
+          <input
+            id={`geo-lat-${office.id}`}
+            type="text"
+            inputMode="decimal"
+            placeholder="-8.650000"
+            value={latitude}
+            onChange={(e) => {
+              setLatitude(e.target.value);
+              setErrorMsg('');
+              setSavedMsg('');
+            }}
+          />
+        </div>
+
+        <div className="form-field">
+          <label htmlFor={`geo-lng-${office.id}`}>Longitude</label>
+          <input
+            id={`geo-lng-${office.id}`}
+            type="text"
+            inputMode="decimal"
+            placeholder="115.130000"
+            value={longitude}
+            onChange={(e) => {
+              setLongitude(e.target.value);
+              setErrorMsg('');
+              setSavedMsg('');
+            }}
+          />
+        </div>
+
+        <div className="form-field">
+          <label htmlFor={`geo-rad-${office.id}`}>Radius (m)</label>
+          <input
+            id={`geo-rad-${office.id}`}
+            type="number"
+            min={10}
+            max={5000}
+            step={5}
+            value={radiusMeters}
+            onChange={(e) => {
+              setRadiusMeters(e.target.value);
+              setErrorMsg('');
+              setSavedMsg('');
+            }}
+          />
+        </div>
+      </div>
+
+      {(errorMsg || savedMsg) && (
+        <div className="office-geo-feedback">
+          {errorMsg && <span className="field-error">{errorMsg}</span>}
+          {savedMsg && <span className="office-geo-saved">{savedMsg}</span>}
+        </div>
+      )}
+
+      <div className="office-geo-actions">
+        {isConfigured && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={handleClear}
+            disabled={saving || locating}
+          >
+            Nonaktifkan
+          </button>
+        )}
+        <button
+          type="button"
+          className={`btn btn-sm btn-primary${saving ? ' btn--loading' : ''}`}
+          onClick={handleSave}
+          disabled={saving || locating}
+        >
+          {saving ? 'Menyimpan...' : 'Simpan'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function OfficeLocationModal({
+  isOpen,
+  onClose,
+  offices = [],
+  onSaveOfficeLocation,
+}) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Lokasi & Radius Kantor"
+      subtitle="Atur titik koordinat dan batas radius GPS tiap kantor. QR code yang sudah dicetak tidak berubah."
+      footer={
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          Selesai
+        </button>
+      }
+    >
+      <div className="office-geo-modal">
+        <p className="office-geo-note">
+          Berdiri di area kantor lalu klik <strong>Ambil Lokasi Saya</strong> untuk mengisi
+          koordinat otomatis (atau tempel koordinat dari Google Maps). Kantor yang statusnya{' '}
+          <strong>Belum Diset</strong> tidak akan membatasi jarak absensi.
+        </p>
+
+        <div className="office-geo-list">
+          {offices.map((office) => (
+            <OfficeLocationRow
+              key={office.id}
+              office={office}
+              onSaveOfficeLocation={onSaveOfficeLocation}
+            />
+          ))}
+        </div>
+      </div>
+    </Modal>
+  );
+}

@@ -1,4 +1,29 @@
 import { supabase } from '../utils/supabase.js';
+import {
+  calculateDistanceMeters,
+  formatDistanceMeters,
+  hasOfficeGeofence,
+} from '../features/absen/geoUtils.js';
+
+function isMissingGeoColumnsError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    err?.code === '42703' ||
+    msg.includes('latitude') ||
+    msg.includes('longitude') ||
+    msg.includes('radius_meters')
+  );
+}
+
+function mapOfficeFromDb(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    latitude: row.latitude ?? null,
+    longitude: row.longitude ?? null,
+    radiusMeters: row.radius_meters ?? null,
+  };
+}
 
 function assertClient() {
   if (!supabase) {
@@ -113,21 +138,27 @@ export async function fetchUserProfile(userId) {
 
 export async function fetchOfficesAndShifts() {
   const client = assertClient();
-  const [officesRes, shiftsRes] = await Promise.all([
-    client.from('offices').select('id, name').order('name', { ascending: true }),
-    client
-      .from('office_shifts')
-      .select('id, office_id, shift_code, label, start_time, end_time, sort_order')
-      .order('sort_order', { ascending: true }),
-  ]);
+  let officesRes = await client
+    .from('offices')
+    .select('id, name, latitude, longitude, radius_meters')
+    .order('name', { ascending: true });
+
+  if (officesRes.error && isMissingGeoColumnsError(officesRes.error)) {
+    officesRes = await client
+      .from('offices')
+      .select('id, name')
+      .order('name', { ascending: true });
+  }
+
+  const shiftsRes = await client
+    .from('office_shifts')
+    .select('id, office_id, shift_code, label, start_time, end_time, sort_order')
+    .order('sort_order', { ascending: true });
 
   if (officesRes.error) throw officesRes.error;
   if (shiftsRes.error) throw shiftsRes.error;
 
-  const offices = (officesRes.data || []).map((row) => ({
-    id: row.id,
-    name: row.name,
-  }));
+  const offices = (officesRes.data || []).map(mapOfficeFromDb);
 
   const shifts = (shiftsRes.data || []).map((row) => ({
     id: row.id,
@@ -140,6 +171,36 @@ export async function fetchOfficesAndShifts() {
   }));
 
   return { offices, shifts };
+}
+
+export async function updateOfficeLocationInDb({
+  officeId,
+  latitude,
+  longitude,
+  radiusMeters,
+}) {
+  const client = assertClient();
+  const { data, error } = await client
+    .from('offices')
+    .update({
+      latitude: latitude ?? null,
+      longitude: longitude ?? null,
+      radius_meters: radiusMeters ?? null,
+    })
+    .eq('id', officeId)
+    .select('id, name, latitude, longitude, radius_meters')
+    .single();
+
+  if (error) {
+    if (isMissingGeoColumnsError(error)) {
+      throw new Error(
+        'Kolom koordinat & radius belum ada di tabel public.offices. Jalankan SQL migrasi supabase/migrations/20261213_office_geofence.sql di Supabase SQL Editor terlebih dahulu.'
+      );
+    }
+    throw error;
+  }
+
+  return mapOfficeFromDb(data);
 }
 
 export async function fetchEmployees() {
@@ -278,8 +339,53 @@ export async function upsertAttendanceRecordToDb(record) {
   return mapAttendanceFromDb(data);
 }
 
+async function verifyOfficeGeofenceInDb(client, officeId, officeName, coords) {
+  if (!officeId) return;
+
+  const { data, error } = await client
+    .from('offices')
+    .select('id, name, latitude, longitude, radius_meters')
+    .eq('id', officeId)
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingGeoColumnsError(error)) return;
+    throw error;
+  }
+
+  if (!data) return;
+  const office = mapOfficeFromDb(data);
+  if (!hasOfficeGeofence(office)) return;
+
+  if (
+    !coords ||
+    !Number.isFinite(Number(coords.latitude)) ||
+    !Number.isFinite(Number(coords.longitude))
+  ) {
+    throw new Error(
+      `Lokasi GPS diperlukan untuk absen di ${office.name || officeName || officeId}.`
+    );
+  }
+
+  const distance = calculateDistanceMeters(
+    Number(coords.latitude),
+    Number(coords.longitude),
+    Number(office.latitude),
+    Number(office.longitude)
+  );
+  const maxRadius = Number(office.radiusMeters);
+
+  if (distance > maxRadius) {
+    throw new Error(
+      `Lokasi Anda berada di luar radius ${office.name || officeName || officeId} (jarak terdeteksi ${formatDistanceMeters(distance)}, batas maksimal ${maxRadius} m).`
+    );
+  }
+}
+
 export async function recordQrCheckInToDb(record) {
   const client = assertClient();
+  await verifyOfficeGeofenceInDb(client, record.officeId, record.office, record.coords);
+
   const { data: existing, error: fetchError } = await client
     .from('attendance_records')
     .select('id, office_id, office_name, check_in_time')
@@ -312,8 +418,11 @@ export async function recordQrCheckOutToDb({
   officeId,
   officeName,
   checkOutTime,
+  coords,
 }) {
   const client = assertClient();
+  await verifyOfficeGeofenceInDb(client, officeId, officeName, coords);
+
   const { data: existing, error: fetchError } = await client
     .from('attendance_records')
     .select('id, office_id, office_name, check_in_time, check_out_time')

@@ -12,8 +12,28 @@ grant usage on schema private to authenticated;
 create table if not exists public.offices (
   id text primary key,
   name text not null,
+  latitude double precision,
+  longitude double precision,
+  radius_meters integer check (radius_meters is null or (radius_meters >= 10 and radius_meters <= 5000)),
   created_at timestamptz not null default now()
 );
+
+alter table public.offices add column if not exists latitude double precision;
+alter table public.offices add column if not exists longitude double precision;
+alter table public.offices add column if not exists radius_meters integer;
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'offices_radius_meters_check'
+      and conrelid = 'public.offices'::regclass
+  ) then
+    alter table public.offices
+      add constraint offices_radius_meters_check
+      check (radius_meters is null or (radius_meters >= 10 and radius_meters <= 5000));
+  end if;
+end $$;
 
 -- 2. Tabel Shift per Kantor
 create table if not exists public.office_shifts (
