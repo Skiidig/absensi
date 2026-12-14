@@ -13,6 +13,7 @@ import {
   hasOfficeGeofence,
   requestCurrentPosition,
 } from './geoUtils.js';
+import { getCurrentDeviceLabel, getOrCreateDeviceId } from './deviceUtils.js';
 import {
   formatTimeHHMM,
   getCheckoutAvailability,
@@ -34,9 +35,12 @@ export default function AbsenPage({
   offices,
   officeShifts,
   attendanceRecords,
+  deviceRequests = [],
   onLogin,
   authSubmitting = false,
   authError = '',
+  onVerifyDevice,
+  onSubmitDeviceRequest,
   onCheckIn,
   onCheckOut,
   onOpenDashboard,
@@ -49,6 +53,18 @@ export default function AbsenPage({
   const todayIso = getTodayIso();
 
   const [now, setNow] = useState(() => new Date());
+  const [deviceId] = useState(() => getOrCreateDeviceId());
+  const [deviceLabel] = useState(() => getCurrentDeviceLabel());
+  const [deviceState, setDeviceState] = useState({
+    status: 'idle',
+    trustedDeviceLabel: '',
+    conflictEmployeeId: null,
+    conflictEmployeeName: '',
+    errorMessage: '',
+  });
+  const [deviceReason, setDeviceReason] = useState('');
+  const [submittingDeviceReq, setSubmittingDeviceReq] = useState(false);
+  const [deviceReqError, setDeviceReqError] = useState('');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [shiftCode, setShiftCode] = useState('');
@@ -147,11 +163,89 @@ export default function AbsenPage({
   );
 
   useEffect(() => {
+    if (!office || isLoading || !session || !currentEmployee?.id) {
+      setDeviceState({
+        status: 'idle',
+        trustedDeviceLabel: '',
+        conflictEmployeeId: null,
+        conflictEmployeeName: '',
+        errorMessage: '',
+      });
+      return undefined;
+    }
+
+    if (
+      currentEmployee.trustedDeviceId &&
+      currentEmployee.trustedDeviceId === deviceId
+    ) {
+      setDeviceState({
+        status: 'trusted',
+        trustedDeviceLabel: currentEmployee.trustedDeviceLabel || deviceLabel,
+        conflictEmployeeId: null,
+        conflictEmployeeName: '',
+        errorMessage: '',
+      });
+      return undefined;
+    }
+
+    let active = true;
+    setDeviceState((prev) => ({
+      ...prev,
+      status: 'checking',
+      errorMessage: '',
+    }));
+
+    Promise.resolve(onVerifyDevice?.({ deviceId, deviceLabel }))
+      .then((res) => {
+        if (!active) return;
+        setDeviceState({
+          status: res?.status || 'trusted',
+          trustedDeviceLabel: res?.trustedDeviceLabel || '',
+          conflictEmployeeId: res?.conflictEmployeeId || null,
+          conflictEmployeeName: res?.conflictEmployeeName || '',
+          errorMessage: '',
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setDeviceState({
+          status: 'error',
+          trustedDeviceLabel: '',
+          conflictEmployeeId: null,
+          conflictEmployeeName: '',
+          errorMessage: err?.message || 'Gagal memverifikasi perangkat Anda.',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    office?.id,
+    isLoading,
+    session?.user?.id,
+    currentEmployee?.id,
+    currentEmployee?.trustedDeviceId,
+    currentEmployee?.trustedDeviceLabel,
+    deviceId,
+    deviceLabel,
+    onVerifyDevice,
+  ]);
+
+  const isDeviceBlocked =
+    deviceState.status === 'mismatch' ||
+    deviceState.status === 'device_conflict' ||
+    deviceState.status === 'error';
+
+  useEffect(() => {
     if (
       !isGeofenceRequired ||
       isLoading ||
       !session ||
       !currentEmployee ||
+      deviceState.status === 'idle' ||
+      deviceState.status === 'checking' ||
+      isDeviceBlocked ||
       isDifferentOfficeToday ||
       (todayRecord && todayRecord.checkOutTime)
     ) {
@@ -163,6 +257,8 @@ export default function AbsenPage({
     isLoading,
     session,
     currentEmployee?.id,
+    deviceState.status,
+    isDeviceBlocked,
     isDifferentOfficeToday,
     todayRecord?.checkOutTime,
     checkOfficeLocation,
@@ -209,6 +305,13 @@ export default function AbsenPage({
       }
     }
 
+    if (isDeviceBlocked) {
+      setActionError(
+        'Perangkat ini belum disetujui untuk akun Anda. Ajukan izin ke Manajer/HR terlebih dahulu.'
+      );
+      return;
+    }
+
     setSubmittingAction(true);
     setActionError('');
     try {
@@ -220,6 +323,7 @@ export default function AbsenPage({
         shiftCode: selectedShift.code,
         shiftLabel: selectedShift.label,
         coords: geoState.coords,
+        deviceId,
       });
     } catch (err) {
       setActionError(err?.message || 'Gagal mencatat check-in.');
@@ -234,6 +338,13 @@ export default function AbsenPage({
     if (isDifferentOfficeToday) {
       setActionError(
         `Anda sudah check-in hari ini di ${recordedOfficeName}. Check-out tidak dapat dilakukan dari ${office.name}.`
+      );
+      return;
+    }
+
+    if (isDeviceBlocked) {
+      setActionError(
+        'Perangkat ini belum disetujui untuk akun Anda. Ajukan izin ke Manajer/HR terlebih dahulu.'
       );
       return;
     }
@@ -259,11 +370,45 @@ export default function AbsenPage({
         officeId: office.id,
         officeName: office.name,
         coords: geoState.coords,
+        deviceId,
       });
     } catch (err) {
       setActionError(err?.message || 'Gagal mencatat check-out.');
     } finally {
       setSubmittingAction(false);
+    }
+  };
+
+  const handleSubmitDeviceRequest = async (event) => {
+    event.preventDefault();
+    if (!currentEmployee || submittingDeviceReq) return;
+
+    const trimmedReason = deviceReason.trim();
+    if (trimmedReason.length < 5) {
+      setDeviceReqError('Masukkan alasan minimal 5 karakter (contoh: ganti HP baru).');
+      return;
+    }
+
+    setSubmittingDeviceReq(true);
+    setDeviceReqError('');
+    try {
+      await onSubmitDeviceRequest?.({
+        employeeId: currentEmployee.id,
+        employeeName: currentEmployee.name,
+        division: currentEmployee.division || 'Umum',
+        currentDeviceLabel:
+          deviceState.trustedDeviceLabel || currentEmployee.trustedDeviceLabel || '',
+        requestedDeviceId: deviceId,
+        requestedDeviceLabel: deviceLabel,
+        conflictEmployeeId: deviceState.conflictEmployeeId || null,
+        conflictEmployeeName: deviceState.conflictEmployeeName || '',
+        reason: trimmedReason,
+      });
+      setDeviceReason('');
+    } catch (err) {
+      setDeviceReqError(err?.message || 'Gagal mengirim izin perangkat ke Manajer/HR.');
+    } finally {
+      setSubmittingDeviceReq(false);
     }
   };
 
@@ -353,6 +498,132 @@ export default function AbsenPage({
       </p>
     </div>
   );
+
+  const renderDeviceBlockedStage = () => {
+    const matchingRequests = deviceRequests
+      .filter(
+        (req) =>
+          req.employeeId === currentEmployee.id && req.requestedDeviceId === deviceId
+      )
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const latestReq = matchingRequests[0] || null;
+    const isPendingApproval = latestReq?.status === 'Menunggu';
+    const isRejected = latestReq?.status === 'Ditolak';
+
+    const registeredLabel =
+      deviceState.trustedDeviceLabel ||
+      currentEmployee.trustedDeviceLabel ||
+      'Perangkat Sebelumnya';
+    const isConflict = Boolean(deviceState.conflictEmployeeName);
+
+    return (
+      <div className="absen-stage">
+        <div className="absen-error-banner" role="alert">
+          <div>
+            <h2>
+              {deviceState.status === 'error'
+                ? 'Verifikasi Perangkat Gagal'
+                : isConflict
+                  ? 'Perangkat Terdaftar Milik Karyawan Lain'
+                  : 'Perangkat Baru Terdeteksi'}
+            </h2>
+            <p>
+              {deviceState.status === 'error' ? (
+                deviceState.errorMessage
+              ) : isConflict ? (
+                <>
+                  Perangkat ini (<strong>{deviceLabel}</strong>) sudah terdaftar atas nama{' '}
+                  <strong>{deviceState.conflictEmployeeName}</strong>. Untuk keamanan anti-titip
+                  absen, izin Manajer/HR diperlukan sebelum akun <strong>{currentEmployee.name}</strong>{' '}
+                  dapat absen dari perangkat ini.
+                </>
+              ) : (
+                <>
+                  Akun <strong>{currentEmployee.name}</strong> saat ini terkunci di perangkat{' '}
+                  <strong>{registeredLabel}</strong>, sedangkan Anda membuka absensi dari{' '}
+                  <strong>{deviceLabel}</strong>.
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="absen-summary-box">
+          <div className="absen-summary-row">
+            <span>Nama Karyawan</span>
+            <strong>{currentEmployee.name}</strong>
+          </div>
+          <div className="absen-summary-row">
+            <span>Perangkat Terdaftar</span>
+            <strong>{currentEmployee.trustedDeviceId ? registeredLabel : 'Belum ada'}</strong>
+          </div>
+          <div className="absen-summary-row">
+            <span>Perangkat Saat Ini</span>
+            <strong>{deviceLabel}</strong>
+          </div>
+        </div>
+
+        {deviceState.status === 'error' ? null : isPendingApproval ? (
+          <div className="absen-summary-box">
+            <div className="absen-stage-header" style={{ marginBottom: '4px' }}>
+              <strong style={{ fontSize: '14px', color: 'var(--text-primary)' }}>
+                Permintaan Izin Dikirim ke HR
+              </strong>
+              <StatusBadge status="Menunggu" />
+            </div>
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Alasan: &ldquo;{latestReq.reason}&rdquo;. Absensi akan otomatis terbuka setelah
+              Manajer/HR menyetujui di menu <strong>Persetujuan HR</strong>.
+            </p>
+          </div>
+        ) : (
+          <form className="absen-form" onSubmit={handleSubmitDeviceRequest} noValidate>
+            {isRejected && (
+              <div className="absen-error-banner" style={{ marginBottom: '12px' }} role="alert">
+                <div>
+                  <h2>Pengajuan Sebelumnya Ditolak</h2>
+                  <p>
+                    {latestReq.decisionNote ||
+                      'Manajer/HR menolak penggunaan perangkat ini. Hubungi atasan bila perlu.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="form-field">
+              <label htmlFor="absen-device-reason">
+                Alasan Memakai Perangkat Ini (untuk Manajer/HR) *
+              </label>
+              <input
+                id="absen-device-reason"
+                type="text"
+                placeholder="Contoh: Ganti HP baru / HP utama rusak"
+                value={deviceReason}
+                onChange={(e) => {
+                  setDeviceReason(e.target.value);
+                  setDeviceReqError('');
+                }}
+              />
+              {deviceReqError && <div className="field-error">{deviceReqError}</div>}
+            </div>
+
+            <button
+              type="submit"
+              className={`btn btn-primary absen-submit-btn${submittingDeviceReq ? ' btn--loading' : ''}`}
+              disabled={submittingDeviceReq}
+            >
+              {submittingDeviceReq ? 'Mengirim Izin...' : 'Ajukan Izin ke Manajer/HR'}
+            </button>
+          </form>
+        )}
+
+        <p className="absen-device-note">
+          Tips: Selalu buka QR dari browser utama yang sama (Chrome di Android / Safari di iPhone)
+          dan hindari mode Incognito.
+        </p>
+      </div>
+    );
+  };
 
   const renderUnlinkedAccount = () => (
     <div className="absen-stage">
@@ -700,21 +971,23 @@ export default function AbsenPage({
 
         {!office
           ? renderUnknownOffice()
-          : isLoading
+          : isLoading || (session && currentEmployee && deviceState.status === 'checking')
             ? renderLoadingSkeleton()
             : !session
               ? renderLoginPrompt()
               : !currentEmployee
                 ? renderUnlinkedAccount()
-                : isDifferentOfficeToday
-                  ? renderOfficeMismatchError()
-                  : todayRecord && todayRecord.checkOutTime
-                    ? renderCompletedStage()
-                    : todayRecord
-                      ? renderCheckoutStage()
-                      : renderCheckInForm()}
+                : isDeviceBlocked
+                  ? renderDeviceBlockedStage()
+                  : isDifferentOfficeToday
+                    ? renderOfficeMismatchError()
+                    : todayRecord && todayRecord.checkOutTime
+                      ? renderCompletedStage()
+                      : todayRecord
+                        ? renderCheckoutStage()
+                        : renderCheckInForm()}
 
-        {!isLoading && (
+        {!isLoading && deviceState.status !== 'checking' && (
           <footer className="absen-footer">
             <div style={{ display: 'flex', gap: '8px', width: '100%', flexWrap: 'wrap' }}>
               <button

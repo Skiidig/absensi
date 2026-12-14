@@ -15,6 +15,21 @@ function isMissingGeoColumnsError(err) {
   );
 }
 
+function isMissingDeviceSchemaError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  const code = String(err?.code || '');
+  return (
+    code === '42P01' ||
+    code === '42703' ||
+    code === '42883' ||
+    code === 'PGRST202' ||
+    code === 'PGRST205' ||
+    msg.includes('trusted_device') ||
+    msg.includes('device_change_requests') ||
+    msg.includes('register_first_trusted_device')
+  );
+}
+
 function mapOfficeFromDb(row) {
   return {
     id: row.id,
@@ -46,6 +61,31 @@ function mapEmployeeFromDb(row) {
     leaveQuota: Number(row.leave_quota) || 0,
     usedLeave: Number(row.used_leave) || 0,
     officeId: row.office_id || null,
+    trustedDeviceId: row.trusted_device_id || null,
+    trustedDeviceLabel: row.trusted_device_label || '',
+    trustedDeviceBoundAt: row.trusted_device_bound_at || null,
+  };
+}
+
+function mapDeviceChangeRequestFromDb(row) {
+  return {
+    id: row.id,
+    kind: 'device',
+    employeeId: row.employee_id,
+    employeeName: row.employee_name,
+    division: row.division || 'Umum',
+    type: 'Izin Perangkat',
+    currentDeviceLabel: row.current_device_label || '',
+    requestedDeviceId: row.requested_device_id,
+    requestedDeviceLabel: row.requested_device_label || '',
+    conflictEmployeeId: row.conflict_employee_id || null,
+    conflictEmployeeName: row.conflict_employee_name || '',
+    reason: row.reason || '',
+    status: row.status || 'Menunggu',
+    decisionNote: row.decision_note || '',
+    decidedAt: row.decided_at || null,
+    submittedAt: row.created_at ? String(row.created_at).slice(0, 10) : '',
+    createdAt: row.created_at || '',
   };
 }
 
@@ -382,8 +422,32 @@ async function verifyOfficeGeofenceInDb(client, officeId, officeName, coords) {
   }
 }
 
+async function verifyEmployeeDeviceInDb(client, employeeId, deviceId) {
+  if (!employeeId) return;
+
+  const { data, error } = await client
+    .from('employees')
+    .select('trusted_device_id')
+    .eq('id', employeeId)
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingDeviceSchemaError(error)) return;
+    throw error;
+  }
+
+  if (!data || !data.trusted_device_id) return;
+
+  if (!deviceId || data.trusted_device_id !== deviceId) {
+    throw new Error(
+      'Perangkat ini tidak terdaftar untuk akun Anda. Ajukan izin perangkat baru ke Manajer/HR terlebih dahulu.'
+    );
+  }
+}
+
 export async function recordQrCheckInToDb(record) {
   const client = assertClient();
+  await verifyEmployeeDeviceInDb(client, record.employeeId, record.deviceId);
   await verifyOfficeGeofenceInDb(client, record.officeId, record.office, record.coords);
 
   const { data: existing, error: fetchError } = await client
@@ -419,8 +483,10 @@ export async function recordQrCheckOutToDb({
   officeName,
   checkOutTime,
   coords,
+  deviceId,
 }) {
   const client = assertClient();
+  await verifyEmployeeDeviceInDb(client, employeeId, deviceId);
   await verifyOfficeGeofenceInDb(client, officeId, officeName, coords);
 
   const { data: existing, error: fetchError } = await client
@@ -527,10 +593,183 @@ export async function decideLeaveRequestInDb({
   return mapLeaveRequestFromDb(data);
 }
 
+export async function fetchDeviceChangeRequests() {
+  const client = assertClient();
+  const { data, error } = await client
+    .from('device_change_requests')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    if (isMissingDeviceSchemaError(error)) return [];
+    throw error;
+  }
+
+  return (data || []).map(mapDeviceChangeRequestFromDb);
+}
+
+export async function verifyOrRegisterTrustedDeviceInDb({ deviceId, deviceLabel }) {
+  const client = assertClient();
+  const { data, error } = await client.rpc('register_first_trusted_device', {
+    p_device_id: deviceId,
+    p_device_label: deviceLabel || 'Browser',
+  });
+
+  if (error) {
+    if (isMissingDeviceSchemaError(error)) {
+      return { status: 'unconfigured' };
+    }
+    throw error;
+  }
+
+  return {
+    status: data?.status || 'trusted',
+    trustedDeviceId: data?.trusted_device_id || null,
+    trustedDeviceLabel: data?.trusted_device_label || '',
+    conflictEmployeeId: data?.conflict_employee_id || null,
+    conflictEmployeeName: data?.conflict_employee_name || '',
+  };
+}
+
+export async function createDeviceChangeRequestInDb(payload) {
+  const client = assertClient();
+  const { data: existingPending, error: checkError } = await client
+    .from('device_change_requests')
+    .select('*')
+    .eq('employee_id', payload.employeeId)
+    .eq('requested_device_id', payload.requestedDeviceId)
+    .eq('status', 'Menunggu')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (checkError) {
+    if (isMissingDeviceSchemaError(checkError)) {
+      throw new Error(
+        'Fitur kunci perangkat belum diaktifkan di database. Jalankan SQL supabase/migrations/20261214_device_binding.sql di Supabase SQL Editor.'
+      );
+    }
+    throw checkError;
+  }
+
+  if (existingPending) {
+    return mapDeviceChangeRequestFromDb(existingPending);
+  }
+
+  const row = {
+    employee_id: payload.employeeId,
+    employee_name: payload.employeeName,
+    division: payload.division || 'Umum',
+    current_device_label: payload.currentDeviceLabel || '',
+    requested_device_id: payload.requestedDeviceId,
+    requested_device_label: payload.requestedDeviceLabel || 'Perangkat Baru',
+    conflict_employee_id: payload.conflictEmployeeId || null,
+    conflict_employee_name: payload.conflictEmployeeName || '',
+    reason: payload.reason,
+    status: 'Menunggu',
+  };
+
+  const { data, error } = await client
+    .from('device_change_requests')
+    .insert(row)
+    .select()
+    .single();
+
+  if (error) {
+    if (isMissingDeviceSchemaError(error)) {
+      throw new Error(
+        'Fitur kunci perangkat belum diaktifkan di database. Jalankan SQL supabase/migrations/20261214_device_binding.sql di Supabase SQL Editor.'
+      );
+    }
+    throw error;
+  }
+
+  return mapDeviceChangeRequestFromDb(data);
+}
+
+export async function decideDeviceChangeRequestInDb({
+  requestId,
+  nextStatus,
+  decisionNote,
+  decidedBy,
+}) {
+  const client = assertClient();
+  const { data: targetRow, error: targetError } = await client
+    .from('device_change_requests')
+    .select('*')
+    .eq('id', requestId)
+    .single();
+
+  if (targetError) throw targetError;
+
+  let updatedEmployee = null;
+  let clearedEmployeeId = null;
+  const nowIso = new Date().toISOString();
+
+  if (nextStatus === 'Disetujui') {
+    const { data: conflictEmp, error: conflictLookupErr } = await client
+      .from('employees')
+      .select('id')
+      .eq('trusted_device_id', targetRow.requested_device_id)
+      .neq('id', targetRow.employee_id)
+      .maybeSingle();
+
+    if (conflictLookupErr) throw conflictLookupErr;
+
+    if (conflictEmp?.id) {
+      const { error: clearErr } = await client
+        .from('employees')
+        .update({
+          trusted_device_id: null,
+          trusted_device_label: '',
+          trusted_device_bound_at: null,
+        })
+        .eq('id', conflictEmp.id);
+      if (clearErr) throw clearErr;
+      clearedEmployeeId = conflictEmp.id;
+    }
+
+    const { data: empData, error: empUpdateErr } = await client
+      .from('employees')
+      .update({
+        trusted_device_id: targetRow.requested_device_id,
+        trusted_device_label: targetRow.requested_device_label || 'Perangkat Baru',
+        trusted_device_bound_at: nowIso,
+      })
+      .eq('id', targetRow.employee_id)
+      .select('*')
+      .single();
+
+    if (empUpdateErr) throw empUpdateErr;
+    updatedEmployee = mapEmployeeFromDb(empData);
+  }
+
+  const { data: updatedReq, error: reqUpdateErr } = await client
+    .from('device_change_requests')
+    .update({
+      status: nextStatus,
+      decision_note: decisionNote,
+      decided_by: decidedBy || null,
+      decided_at: nowIso,
+    })
+    .eq('id', requestId)
+    .select('*')
+    .single();
+
+  if (reqUpdateErr) throw reqUpdateErr;
+
+  return {
+    request: mapDeviceChangeRequestFromDb(updatedReq),
+    updatedEmployee,
+    clearedEmployeeId,
+  };
+}
+
 export function subscribeToWorkspaceChanges({
   onEmployeesChange,
   onAttendanceChange,
   onRequestsChange,
+  onDeviceRequestsChange,
 }) {
   const client = assertClient();
   const channel = client
@@ -549,6 +788,11 @@ export function subscribeToWorkspaceChanges({
       'postgres_changes',
       { event: '*', schema: 'public', table: 'leave_requests' },
       () => onRequestsChange?.()
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'device_change_requests' },
+      () => onDeviceRequestsChange?.()
     )
     .subscribe();
 

@@ -3,10 +3,13 @@ import AppShell from '../components/layout/AppShell.jsx';
 import { CheckCircleIcon } from '../components/common/Icons.jsx';
 import { countDurationDays, getTodayIso } from '../services/attendanceService.js';
 import {
+  createDeviceChangeRequestInDb,
   createEmployeeWithAccountInDb,
   createLeaveRequestInDb,
+  decideDeviceChangeRequestInDb,
   decideLeaveRequestInDb,
   fetchAttendanceRecords,
+  fetchDeviceChangeRequests,
   fetchEmployees,
   fetchLeaveRequests,
   fetchOfficesAndShifts,
@@ -21,6 +24,7 @@ import {
   subscribeToWorkspaceChanges,
   updateOfficeLocationInDb,
   upsertAttendanceRecordToDb,
+  verifyOrRegisterTrustedDeviceInDb,
 } from '../services/supabaseRepository.js';
 import { isSupabaseConfigured, supabaseConfigError } from '../utils/supabase.js';
 import DashboardPage from '../features/dashboard/DashboardPage.jsx';
@@ -61,6 +65,7 @@ export default function App() {
   const [employees, setEmployees] = useState([]);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [deviceRequests, setDeviceRequests] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
   const [profileRetryToken, setProfileRetryToken] = useState(0);
@@ -136,15 +141,17 @@ export default function App() {
     setDataLoading(true);
     setDataError('');
     try {
-      const [dbEmployees, dbAttendance, dbRequests, dbCatalog] = await Promise.all([
+      const [dbEmployees, dbAttendance, dbRequests, dbDeviceRequests, dbCatalog] = await Promise.all([
         fetchEmployees(),
         fetchAttendanceRecords(),
         fetchLeaveRequests(),
+        fetchDeviceChangeRequests(),
         fetchOfficesAndShifts(),
       ]);
       setEmployees(dbEmployees);
       setAttendanceRecords(dbAttendance);
       setRequests(dbRequests);
+      setDeviceRequests(dbDeviceRequests);
       if (dbCatalog.offices.length > 0) setOffices(dbCatalog.offices);
       setOfficeShifts(dbCatalog.shifts);
     } catch (err) {
@@ -164,6 +171,7 @@ export default function App() {
       setEmployees([]);
       setAttendanceRecords([]);
       setRequests([]);
+      setDeviceRequests([]);
       setProfileLoading(false);
       setProfileLoadedForUserId(null);
       setWorkspaceLoadedForUserId(null);
@@ -203,6 +211,9 @@ export default function App() {
       },
       onRequestsChange: () => {
         fetchLeaveRequests().then(setRequests).catch(() => {});
+      },
+      onDeviceRequestsChange: () => {
+        fetchDeviceChangeRequests().then(setDeviceRequests).catch(() => {});
       },
     });
 
@@ -309,6 +320,7 @@ export default function App() {
     shiftCode,
     shiftLabel,
     coords,
+    deviceId,
   }) => {
     const todayIso = getTodayIso();
     const checkInTime = formatTimeHHMM(new Date());
@@ -329,6 +341,7 @@ export default function App() {
         source: 'qr-absen',
         note: '',
         coords,
+        deviceId,
       });
 
       setAttendanceRecords((prev) => {
@@ -343,7 +356,7 @@ export default function App() {
     }
   };
 
-  const handleQrCheckOut = async ({ employeeId, date, officeId, officeName, coords }) => {
+  const handleQrCheckOut = async ({ employeeId, date, officeId, officeName, coords, deviceId }) => {
     const checkOutTime = formatTimeHHMM(new Date());
     try {
       const saved = await recordQrCheckOutToDb({
@@ -353,6 +366,7 @@ export default function App() {
         officeName,
         checkOutTime,
         coords,
+        deviceId,
       });
 
       setAttendanceRecords((prev) =>
@@ -364,6 +378,78 @@ export default function App() {
       );
     } catch (err) {
       loadWorkspaceData().catch(() => {});
+      throw err;
+    }
+  };
+
+  const handleVerifyOrRegisterDevice = useCallback(
+    async ({ deviceId, deviceLabel }) => {
+      const result = await verifyOrRegisterTrustedDeviceInDb({ deviceId, deviceLabel });
+      if (result.status === 'registered' && userProfile?.employeeId) {
+        setEmployees((prev) =>
+          prev.map((emp) =>
+            emp.id === userProfile.employeeId
+              ? {
+                  ...emp,
+                  trustedDeviceId: result.trustedDeviceId || deviceId,
+                  trustedDeviceLabel: result.trustedDeviceLabel || deviceLabel,
+                }
+              : emp
+          )
+        );
+      }
+      return result;
+    },
+    [userProfile?.employeeId]
+  );
+
+  const handleCreateDeviceChangeRequest = async (payload) => {
+    try {
+      const created = await createDeviceChangeRequestInDb(payload);
+      setDeviceRequests((prev) => {
+        const exists = prev.some((item) => item.id === created.id);
+        return exists ? prev : [created, ...prev];
+      });
+      showToast('Permintaan izin perangkat baru dikirim ke Manajer/HR.');
+      return created;
+    } catch (err) {
+      showToast(err?.message || 'Gagal mengirim izin perangkat baru.');
+      throw err;
+    }
+  };
+
+  const handleDeviceRequestDecision = async (requestId, nextStatus, decisionNote) => {
+    try {
+      const { request: updatedReq, updatedEmployee, clearedEmployeeId } =
+        await decideDeviceChangeRequestInDb({
+          requestId,
+          nextStatus,
+          decisionNote,
+          decidedBy: session?.user?.id || null,
+        });
+
+      setDeviceRequests((prev) => prev.map((req) => (req.id === requestId ? updatedReq : req)));
+
+      if (updatedEmployee || clearedEmployeeId) {
+        setEmployees((prev) =>
+          prev.map((emp) => {
+            if (updatedEmployee && emp.id === updatedEmployee.id) return updatedEmployee;
+            if (clearedEmployeeId && emp.id === clearedEmployeeId) {
+              return {
+                ...emp,
+                trustedDeviceId: null,
+                trustedDeviceLabel: '',
+                trustedDeviceBoundAt: null,
+              };
+            }
+            return emp;
+          })
+        );
+      }
+
+      showToast(`Izin perangkat diperbarui menjadi ${nextStatus}.`);
+    } catch (err) {
+      showToast(err?.message || 'Gagal memperbarui izin perangkat.');
       throw err;
     }
   };
@@ -505,9 +591,12 @@ export default function App() {
         offices={offices}
         officeShifts={officeShifts}
         attendanceRecords={attendanceRecords}
+        deviceRequests={deviceRequests}
         onLogin={handleLogin}
         authSubmitting={authSubmitting}
         authError={authError}
+        onVerifyDevice={handleVerifyOrRegisterDevice}
+        onSubmitDeviceRequest={handleCreateDeviceChangeRequest}
         onCheckIn={handleQrCheckIn}
         onCheckOut={handleQrCheckOut}
         onOpenDashboard={() => {
@@ -615,7 +704,9 @@ export default function App() {
   const userDisplayName =
     userProfile.displayName || currentEmployee?.name || session.user.email || 'Pengguna';
   const userRoleLabel = isManager ? 'Manajer / HR' : currentEmployee?.division || 'Karyawan';
-  const pendingCount = requests.filter((r) => r.status === 'Menunggu').length;
+  const pendingCount =
+    requests.filter((r) => r.status === 'Menunggu').length +
+    deviceRequests.filter((r) => r.status === 'Menunggu').length;
   const effectiveActivePage =
     !isManager && activePage !== 'dashboard' && activePage !== 'my-profile'
       ? 'dashboard'
@@ -712,10 +803,12 @@ export default function App() {
               {effectiveActivePage === 'approvals' && (
                 <ApprovalsPage
                   requests={requests}
+                  deviceRequests={deviceRequests}
                   employees={employees}
                   attendanceRecords={attendanceRecords}
                   offices={offices}
                   onDecision={handleApprovalDecision}
+                  onDeviceDecision={handleDeviceRequestDecision}
                   onSaveEmployee={handleSaveEmployee}
                   onUpdateOfficeLocation={handleUpdateOfficeLocation}
                 />

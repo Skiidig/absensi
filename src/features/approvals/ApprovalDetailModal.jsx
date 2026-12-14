@@ -11,9 +11,11 @@ export default function ApprovalDetailModal({ request, isOpen, onClose, onDecisi
   if (!request) return null;
 
   const isSubmitting = Boolean(submittingDecision);
-  const duration = countDurationDays(request.startDate, request.endDate);
-  const dateRangeText =
-    request.startDate === request.endDate
+  const isDeviceRequest = request.kind === 'device';
+  const duration = isDeviceRequest ? 0 : countDurationDays(request.startDate, request.endDate);
+  const dateRangeText = isDeviceRequest
+    ? formatFullDateId(request.submittedAt)
+    : request.startDate === request.endDate
       ? formatFullDateId(request.startDate)
       : `${formatShortDateId(request.startDate)} – ${formatShortDateId(request.endDate)}`;
 
@@ -22,7 +24,10 @@ export default function ApprovalDetailModal({ request, isOpen, onClose, onDecisi
     setError('');
     setSubmittingDecision('approve');
     try {
-      await onDecision(request.id, 'Disetujui', note.trim() || 'Disetujui oleh HR.');
+      const defaultApproveNote = isDeviceRequest
+        ? 'Perangkat baru disetujui oleh HR.'
+        : 'Disetujui oleh HR.';
+      await onDecision(request.id, 'Disetujui', note.trim() || defaultApproveNote);
     } finally {
       setSubmittingDecision(null);
     }
@@ -47,7 +52,7 @@ export default function ApprovalDetailModal({ request, isOpen, onClose, onDecisi
     <Modal
       isOpen={isOpen}
       onClose={isSubmitting ? () => {} : onClose}
-      title="Tinjau Pengajuan"
+      title={isDeviceRequest ? 'Tinjau Izin Perangkat Baru' : 'Tinjau Pengajuan'}
       subtitle={`Diajukan oleh ${request.employeeName} · ${request.division}`}
       footer={
         request.status === 'Menunggu' ? (
@@ -100,36 +105,87 @@ export default function ApprovalDetailModal({ request, isOpen, onClose, onDecisi
           <StatusBadge status={request.status} />
         </div>
 
-        <div className="form-row-2">
-          <div
-            style={{
-              padding: '12px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block' }}>
-              Tanggal / Durasi
-            </span>
-            <strong style={{ fontSize: '13.5px' }}>{dateRangeText}</strong>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-              Durasi: {duration} hari
+        {isDeviceRequest ? (
+          <>
+            {request.conflictEmployeeName && (
+              <div className="device-conflict-alert" role="alert">
+                <strong>Peringatan Indikasi Titip Absen</strong>
+                <p>
+                  Perangkat baru ini sebelumnya terdaftar milik{' '}
+                  <strong>{request.conflictEmployeeName}</strong>. Setujui hanya jika benar-benar
+                  pengalihan/pergantian HP resmi; bila disetujui, perangkat lama{' '}
+                  {request.conflictEmployeeName} akan dilepas otomatis.
+                </p>
+              </div>
+            )}
+
+            <div className="form-row-2">
+              <div
+                style={{
+                  padding: '12px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block' }}>
+                  Perangkat Terdaftar Sebelumnya
+                </span>
+                <strong style={{ fontSize: '13.5px' }}>
+                  {request.currentDeviceLabel || 'Belum terdaftar'}
+                </strong>
+              </div>
+
+              <div
+                style={{
+                  padding: '12px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block' }}>
+                  Perangkat Baru yang Mengajukan
+                </span>
+                <strong style={{ fontSize: '13.5px' }}>
+                  {request.requestedDeviceLabel || '-'}
+                </strong>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  Diajukan: {formatShortDateId(request.submittedAt)}
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="form-row-2">
+            <div
+              style={{
+                padding: '12px',
+                borderRadius: '10px',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block' }}>
+                Tanggal / Durasi
+              </span>
+              <strong style={{ fontSize: '13.5px' }}>{dateRangeText}</strong>
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                Durasi: {duration} hari
+              </div>
+            </div>
+
+            <div
+              style={{
+                padding: '12px',
+                borderRadius: '10px',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block' }}>
+                Tanggal Pengajuan
+              </span>
+              <strong style={{ fontSize: '13.5px' }}>{formatShortDateId(request.submittedAt)}</strong>
             </div>
           </div>
-
-          <div
-            style={{
-              padding: '12px',
-              borderRadius: '10px',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block' }}>
-              Tanggal Pengajuan
-            </span>
-            <strong style={{ fontSize: '13.5px' }}>{formatShortDateId(request.submittedAt)}</strong>
-          </div>
-        </div>
+        )}
 
         <div
           style={{

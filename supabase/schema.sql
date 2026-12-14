@@ -61,8 +61,20 @@ create table if not exists public.employees (
   leave_quota integer not null default 0 check (leave_quota >= 0),
   used_leave integer not null default 0 check (used_leave >= 0),
   office_id text references public.offices(id) on delete set null,
+  trusted_device_id text,
+  trusted_device_label text not null default '',
+  trusted_device_bound_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
+);
+
+alter table public.employees add column if not exists trusted_device_id text;
+alter table public.employees add column if not exists trusted_device_label text not null default '';
+alter table public.employees add column if not exists trusted_device_bound_at timestamptz;
+
+create unique index if not exists idx_employees_trusted_device_unique
+  on public.employees (trusted_device_id)
+  where trusted_device_id is not null;
 );
 
 -- 4. Tabel Profil Akun (menghubungkan auth.users ke peran dan karyawan)
@@ -190,7 +202,7 @@ grant execute on function private.is_manager(), private.current_employee_id() to
 -- Grant akses Data API yang sesuai + aktifkan RLS di semua tabel public
 grant select on public.offices, public.office_shifts to anon, authenticated;
 grant insert, update, delete on public.offices, public.office_shifts to authenticated;
-grant select, insert, update, delete on public.employees, public.user_profiles, public.attendance_records, public.leave_requests to authenticated;
+grant select, insert, update, delete on public.employees, public.user_profiles, public.attendance_records, public.leave_requests, public.device_change_requests to authenticated;
 grant usage on schema public to service_role;
 grant all privileges on all tables in schema public to service_role;
 grant all privileges on all sequences in schema public to service_role;
@@ -201,6 +213,7 @@ alter table public.employees enable row level security;
 alter table public.user_profiles enable row level security;
 alter table public.attendance_records enable row level security;
 alter table public.leave_requests enable row level security;
+alter table public.device_change_requests enable row level security;
 
 -- Policies: offices
 drop policy if exists "offices_select_public" on public.offices;
@@ -370,6 +383,145 @@ create policy "leave_requests_delete_manager"
   to authenticated
   using (private.is_manager());
 
+-- Tabel & Policies: device_change_requests (Permintaan Izin Perangkat Baru)
+create table if not exists public.device_change_requests (
+  id uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  employee_name text not null,
+  division text not null default 'Umum',
+  current_device_label text not null default '',
+  requested_device_id text not null,
+  requested_device_label text not null,
+  conflict_employee_id uuid references public.employees(id) on delete set null,
+  conflict_employee_name text not null default '',
+  reason text not null,
+  status text not null default 'Menunggu' check (status in ('Menunggu', 'Disetujui', 'Ditolak')),
+  decision_note text not null default '',
+  decided_by uuid references auth.users(id) on delete set null,
+  decided_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_device_requests_employee
+  on public.device_change_requests (employee_id, created_at desc);
+
+create index if not exists idx_device_requests_status
+  on public.device_change_requests (status, created_at desc);
+
+drop policy if exists "device_requests_select_own_or_manager" on public.device_change_requests;
+create policy "device_requests_select_own_or_manager"
+  on public.device_change_requests for select
+  to authenticated
+  using (private.is_manager() or employee_id = private.current_employee_id());
+
+drop policy if exists "device_requests_insert_manager_or_own_pending" on public.device_change_requests;
+create policy "device_requests_insert_manager_or_own_pending"
+  on public.device_change_requests for insert
+  to authenticated
+  with check (
+    private.is_manager()
+    or (employee_id = private.current_employee_id() and status = 'Menunggu')
+  );
+
+drop policy if exists "device_requests_update_manager" on public.device_change_requests;
+create policy "device_requests_update_manager"
+  on public.device_change_requests for update
+  to authenticated
+  using (private.is_manager())
+  with check (private.is_manager());
+
+drop policy if exists "device_requests_delete_manager" on public.device_change_requests;
+create policy "device_requests_delete_manager"
+  on public.device_change_requests for delete
+  to authenticated
+  using (private.is_manager());
+
+create or replace function public.register_first_trusted_device(
+  p_device_id text,
+  p_device_label text default 'Browser'
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_emp_id uuid;
+  v_device_id text;
+  v_device_label text;
+  v_current_device_id text;
+  v_current_device_label text;
+  v_conflict_id uuid;
+  v_conflict_name text;
+begin
+  v_emp_id := private.current_employee_id();
+  if v_emp_id is null then
+    return jsonb_build_object('status', 'no_employee');
+  end if;
+
+  v_device_id := nullif(btrim(coalesce(p_device_id, '')), '');
+  v_device_label := coalesce(nullif(btrim(coalesce(p_device_label, '')), ''), 'Browser');
+  if v_device_id is null then
+    raise exception 'Device ID tidak valid.';
+  end if;
+
+  select trusted_device_id, trusted_device_label
+    into v_current_device_id, v_current_device_label
+  from public.employees
+  where id = v_emp_id
+  for update;
+
+  select id, name
+    into v_conflict_id, v_conflict_name
+  from public.employees
+  where trusted_device_id = v_device_id
+    and id <> v_emp_id
+  limit 1;
+
+  if v_current_device_id = v_device_id then
+    return jsonb_build_object(
+      'status', 'trusted',
+      'trusted_device_id', v_current_device_id,
+      'trusted_device_label', coalesce(v_current_device_label, '')
+    );
+  end if;
+
+  if v_current_device_id is not null then
+    return jsonb_build_object(
+      'status', 'mismatch',
+      'trusted_device_id', v_current_device_id,
+      'trusted_device_label', coalesce(v_current_device_label, ''),
+      'conflict_employee_id', v_conflict_id,
+      'conflict_employee_name', coalesce(v_conflict_name, '')
+    );
+  end if;
+
+  if v_conflict_id is not null then
+    return jsonb_build_object(
+      'status', 'device_conflict',
+      'conflict_employee_id', v_conflict_id,
+      'conflict_employee_name', coalesce(v_conflict_name, '')
+    );
+  end if;
+
+  update public.employees
+  set
+    trusted_device_id = v_device_id,
+    trusted_device_label = v_device_label,
+    trusted_device_bound_at = now()
+  where id = v_emp_id;
+
+  return jsonb_build_object(
+    'status', 'registered',
+    'trusted_device_id', v_device_id,
+    'trusted_device_label', v_device_label
+  );
+end;
+$$;
+
+revoke all on function public.register_first_trusted_device(text, text) from public, anon;
+grant execute on function public.register_first_trusted_device(text, text) to authenticated;
+
 -- Seed 6 kantor resmi sesuai docs/ABSENSI_CHECKIN_CHECKOUT.md
 insert into public.offices (id, name) values
   ('tanah-lot-1', 'Tanah Lot 1'),
@@ -406,7 +558,7 @@ set
 -- Aktifkan Realtime untuk sinkronisasi otomatis lintas perangkat
 do $$
 begin
-  alter publication supabase_realtime add table public.employees, public.attendance_records, public.leave_requests;
+  alter publication supabase_realtime add table public.employees, public.attendance_records, public.leave_requests, public.device_change_requests;
 exception
   when duplicate_object then null;
 end $$;

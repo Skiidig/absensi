@@ -375,10 +375,12 @@ function buildExcelHtml(days, employees, requests, attendanceRecords) {
 
 export default function ApprovalsPage({
   requests,
+  deviceRequests = [],
   employees = [],
   attendanceRecords = [],
   offices = [],
   onDecision,
+  onDeviceDecision,
   onSaveEmployee,
   onUpdateOfficeLocation,
 }) {
@@ -388,26 +390,41 @@ export default function ApprovalsPage({
   const [isEmployeeFormOpen, setIsEmployeeFormOpen] = useState(false);
   const [isOfficeLocationOpen, setIsOfficeLocationOpen] = useState(false);
 
+  const allRequests = [
+    ...requests.map((req) => ({ ...req, kind: 'leave' })),
+    ...deviceRequests.map((req) => ({ ...req, kind: 'device' })),
+  ].sort((a, b) =>
+    String(b.createdAt || b.submittedAt || '').localeCompare(
+      String(a.createdAt || a.submittedAt || '')
+    )
+  );
+
   const counts = TABS.reduce((acc, tab) => {
-    acc[tab] = requests.filter((r) => r.status === tab).length;
+    acc[tab] = allRequests.filter((r) => r.status === tab).length;
     return acc;
   }, {});
 
-  const filteredRequests = requests.filter((req) => {
+  const filteredRequests = allRequests.filter((req) => {
     const matchesTab = req.status === activeTab;
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
       !q ||
       req.employeeName.toLowerCase().includes(q) ||
       req.type.toLowerCase().includes(q) ||
-      req.division.toLowerCase().includes(q);
+      req.division.toLowerCase().includes(q) ||
+      String(req.requestedDeviceLabel || '').toLowerCase().includes(q) ||
+      String(req.conflictEmployeeName || '').toLowerCase().includes(q);
     return matchesTab && matchesSearch;
   });
 
-  const selectedRequest = requests.find((r) => r.id === selectedRequestId) || null;
+  const selectedRequest = allRequests.find((r) => r.id === selectedRequestId) || null;
 
   const handleDecision = async (requestId, nextStatus, note) => {
-    await onDecision(requestId, nextStatus, note);
+    if (selectedRequest?.kind === 'device') {
+      await onDeviceDecision?.(requestId, nextStatus, note);
+    } else {
+      await onDecision(requestId, nextStatus, note);
+    }
     setSelectedRequestId(null);
   };
 
@@ -464,7 +481,7 @@ export default function ApprovalsPage({
       <div className="page-header">
         <div>
           <h1>Persetujuan HR</h1>
-          <p>Tinjau pengajuan cuti dan izin sakit karyawan (tersinkron dengan Supabase)</p>
+          <p>Tinjau pengajuan cuti, izin sakit, dan izin perangkat baru karyawan</p>
         </div>
         <div className="page-header-actions">
           <button
@@ -538,21 +555,23 @@ export default function ApprovalsPage({
               {filteredRequests.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="empty-state">
-                    {requests.length === 0
-                      ? 'Belum ada pengajuan cuti atau izin sakit.'
+                    {allRequests.length === 0
+                      ? 'Belum ada pengajuan cuti, izin sakit, atau izin perangkat.'
                       : `Belum ada pengajuan dengan status ${activeTab}.`}
                   </td>
                 </tr>
               ) : (
                 filteredRequests.map((req) => {
-                  const duration = countDurationDays(req.startDate, req.endDate);
-                  const dateLabel =
-                    req.startDate === req.endDate
+                  const isDevice = req.kind === 'device';
+                  const duration = isDevice ? 0 : countDurationDays(req.startDate, req.endDate);
+                  const dateLabel = isDevice
+                    ? formatShortDateId(req.submittedAt)
+                    : req.startDate === req.endDate
                       ? formatShortDateId(req.startDate)
                       : `${formatShortDateId(req.startDate)} – ${formatShortDateId(req.endDate)}`;
 
                   return (
-                    <tr key={req.id}>
+                    <tr key={`${req.kind}-${req.id}`}>
                       <td>
                         <div className="emp-cell">
                           <div>
@@ -561,11 +580,18 @@ export default function ApprovalsPage({
                           </div>
                         </div>
                       </td>
-                      <td>{req.type}</td>
+                      <td>
+                        <div>{req.type}</div>
+                        {isDevice && req.conflictEmployeeName && (
+                          <span className="device-conflict-tag">
+                            HP milik {req.conflictEmployeeName}
+                          </span>
+                        )}
+                      </td>
                       <td>
                         <div>{dateLabel}</div>
                         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                          {duration} hari
+                          {isDevice ? req.requestedDeviceLabel : `${duration} hari`}
                         </div>
                       </td>
                       <td>
