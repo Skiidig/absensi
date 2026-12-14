@@ -618,8 +618,7 @@ export default function AbsenPage({
         )}
 
         <p className="absen-device-note">
-          Tips: Selalu buka QR dari browser utama yang sama (Chrome di Android / Safari di iPhone)
-          dan hindari mode Incognito.
+          Hubungi Manajer/HR jika Anda mengalami kendala perangkat saat absensi.
         </p>
       </div>
     );
