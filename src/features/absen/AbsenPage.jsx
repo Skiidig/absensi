@@ -524,24 +524,24 @@ export default function AbsenPage({
               {deviceState.status === 'error'
                 ? 'Verifikasi Perangkat Gagal'
                 : isConflict
-                  ? 'Perangkat Terdaftar Milik Karyawan Lain'
-                  : 'Perangkat Baru Terdeteksi'}
+                  ? 'Peringatan: Perangkat Sudah Terdaftar'
+                  : 'Peringatan: Perangkat Baru Terdeteksi'}
             </h2>
             <p>
               {deviceState.status === 'error' ? (
                 deviceState.errorMessage
               ) : isConflict ? (
                 <>
-                  Perangkat ini (<strong>{deviceLabel}</strong>) sudah terdaftar atas nama{' '}
-                  <strong>{deviceState.conflictEmployeeName}</strong>. Untuk keamanan anti-titip
-                  absen, izin Manajer/HR diperlukan sebelum akun <strong>{currentEmployee.name}</strong>{' '}
-                  dapat absen dari perangkat ini.
+                  Perangkat ini (<strong>{deviceLabel}</strong>) sudah terdaftar untuk akun{' '}
+                  <strong>{deviceState.conflictEmployeeName}</strong>. Anda tidak bisa menggunakan
+                  akun <strong>{currentEmployee.name}</strong> di perangkat ini tanpa izin
+                  Manajer/HR.
                 </>
               ) : (
                 <>
-                  Akun <strong>{currentEmployee.name}</strong> saat ini terkunci di perangkat{' '}
-                  <strong>{registeredLabel}</strong>, sedangkan Anda membuka absensi dari{' '}
-                  <strong>{deviceLabel}</strong>.
+                  Akun <strong>{currentEmployee.name}</strong> sudah terdaftar di perangkat lain (
+                  <strong>{registeredLabel}</strong>). Anda tidak bisa menggunakan akun ini untuk
+                  absensi di perangkat ini tanpa izin Manajer/HR.
                 </>
               )}
             </p>
