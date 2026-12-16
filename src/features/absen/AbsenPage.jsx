@@ -143,7 +143,6 @@ export default function AbsenPage({
         (item) =>
           item.date === todayIso &&
           item.employeeId === currentEmployee.id &&
-          item.status === 'Hadir' &&
           Boolean(item.checkInTime)
       )
     : null;
@@ -175,20 +174,6 @@ export default function AbsenPage({
       return undefined;
     }
 
-    if (
-      currentEmployee.trustedDeviceId &&
-      currentEmployee.trustedDeviceId === deviceId
-    ) {
-      setDeviceState({
-        status: 'trusted',
-        trustedDeviceLabel: currentEmployee.trustedDeviceLabel || deviceLabel,
-        conflictEmployeeId: null,
-        conflictEmployeeName: '',
-        errorMessage: '',
-      });
-      return undefined;
-    }
-
     let active = true;
     setDeviceState((prev) => ({
       ...prev,
@@ -200,11 +185,11 @@ export default function AbsenPage({
       .then((res) => {
         if (!active) return;
         setDeviceState({
-          status: res?.status || 'trusted',
+          status: res?.status || 'error',
           trustedDeviceLabel: res?.trustedDeviceLabel || '',
           conflictEmployeeId: res?.conflictEmployeeId || null,
           conflictEmployeeName: res?.conflictEmployeeName || '',
-          errorMessage: '',
+          errorMessage: res ? '' : 'Verifikasi perangkat tidak tersedia.',
         });
       })
       .catch((err) => {
@@ -226,12 +211,34 @@ export default function AbsenPage({
     isLoading,
     session?.user?.id,
     currentEmployee?.id,
-    currentEmployee?.trustedDeviceId,
-    currentEmployee?.trustedDeviceLabel,
     deviceId,
     deviceLabel,
     onVerifyDevice,
   ]);
+
+  const refreshDeviceStateAfterServerError = async (err) => {
+    const code = err?.code;
+    if (code !== 'DEVICE_MISMATCH' && code !== 'DEVICE_CONFLICT') return;
+    try {
+      const res = await onVerifyDevice?.({ deviceId, deviceLabel });
+      if (!res) return;
+      setDeviceState({
+        status: res.status || 'mismatch',
+        trustedDeviceLabel: res.trustedDeviceLabel || '',
+        conflictEmployeeId: res.conflictEmployeeId || null,
+        conflictEmployeeName: res.conflictEmployeeName || '',
+        errorMessage: '',
+      });
+    } catch (verifyErr) {
+      setDeviceState({
+        status: 'mismatch',
+        trustedDeviceLabel: currentEmployee?.trustedDeviceLabel || '',
+        conflictEmployeeId: null,
+        conflictEmployeeName: '',
+        errorMessage: verifyErr?.message || '',
+      });
+    }
+  };
 
   const isDeviceBlocked =
     deviceState.status === 'mismatch' ||
@@ -306,6 +313,7 @@ export default function AbsenPage({
       return;
     }
 
+    let coordsForSubmit = geoState.coords;
     if (isGeofenceRequired) {
       const latestGeo =
         geoState.status === 'inside' && geoState.coords ? geoState : await checkOfficeLocation();
@@ -315,6 +323,7 @@ export default function AbsenPage({
         );
         return;
       }
+      coordsForSubmit = latestGeo.coords || geoState.coords;
     }
 
     if (isDeviceBlocked) {
@@ -334,10 +343,11 @@ export default function AbsenPage({
         officeName: office.name,
         shiftCode: selectedShift.code,
         shiftLabel: selectedShift.label,
-        coords: geoState.coords,
+        coords: coordsForSubmit,
         deviceId,
       });
     } catch (err) {
+      await refreshDeviceStateAfterServerError(err);
       setActionError(err?.message || 'Gagal mencatat check-in.');
     } finally {
       setSubmittingAction(false);
@@ -373,6 +383,7 @@ export default function AbsenPage({
       return;
     }
 
+    let coordsForSubmit = geoState.coords;
     if (isGeofenceRequired) {
       const latestGeo =
         geoState.status === 'inside' && geoState.coords ? geoState : await checkOfficeLocation();
@@ -382,6 +393,7 @@ export default function AbsenPage({
         );
         return;
       }
+      coordsForSubmit = latestGeo.coords || geoState.coords;
     }
 
     setSubmittingAction(true);
@@ -393,10 +405,12 @@ export default function AbsenPage({
         date: todayRecord.date,
         officeId: office.id,
         officeName: office.name,
-        coords: geoState.coords,
+        shiftCode: todayRecord.shiftId || '',
+        coords: coordsForSubmit,
         deviceId,
       });
     } catch (err) {
+      await refreshDeviceStateAfterServerError(err);
       setActionError(err?.message || 'Gagal mencatat check-out.');
     } finally {
       setSubmittingAction(false);
@@ -896,7 +910,7 @@ export default function AbsenPage({
             <span className="absen-stage-eyebrow">Tahap Check-out</span>
             <h2 className="absen-stage-title">Anda Sudah Check-in</h2>
           </div>
-          <StatusBadge status="Hadir" text="Sudah Check-in" />
+          <StatusBadge status={todayRecord.status} text={todayRecord.status || 'Sudah Check-in'} />
         </div>
 
         <div className="absen-summary-box">

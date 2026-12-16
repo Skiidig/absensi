@@ -2,8 +2,11 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 import { CalendarIcon } from '../../components/common/Icons.jsx';
 import { countDurationDays, formatShortDateId } from '../../services/attendanceService.js';
 
-export default function FutureEvents({ requests, onOpenApprovals }) {
-  const sortedRequests = [...requests].sort((a, b) => a.startDate.localeCompare(b.startDate));
+export default function FutureEvents({ requests = [], onOpenApprovals }) {
+  const safeRequests = Array.isArray(requests) ? requests : [];
+  const sortedRequests = [...safeRequests].sort((a, b) =>
+    String(a.startDate || '').localeCompare(String(b.startDate || ''))
+  );
 
   return (
     <section className="panel scroll-panel" aria-label="Status Cuti & Izin">
@@ -26,9 +29,11 @@ export default function FutureEvents({ requests, onOpenApprovals }) {
           className={`event-list${sortedRequests.length > 6 ? ' is-desktop-scrollable' : ''}`}
         >
           {sortedRequests.map((item) => {
-            const daysCount = countDurationDays(item.startDate, item.endDate);
-            const dateLabel =
-              item.startDate === item.endDate
+            const hasDates = Boolean(item.startDate && item.endDate);
+            const daysCount = hasDates ? countDurationDays(item.startDate, item.endDate) : 0;
+            const dateLabel = !hasDates
+              ? '-'
+              : item.startDate === item.endDate
                 ? formatShortDateId(item.startDate)
                 : `${formatShortDateId(item.startDate)} – ${formatShortDateId(item.endDate)}`;
 

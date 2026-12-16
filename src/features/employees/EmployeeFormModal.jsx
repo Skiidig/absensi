@@ -77,8 +77,14 @@ export default function EmployeeFormModal({
     }
 
     if (!isEditing && createAccount) {
-      if (!accountPassword || accountPassword.length < 6) {
-        nextErrors.accountPassword = 'Password awal minimal 6 karakter.';
+      if (
+        !accountPassword ||
+        accountPassword.length < 8 ||
+        !/[A-Za-z]/.test(accountPassword) ||
+        !/[0-9]/.test(accountPassword)
+      ) {
+        nextErrors.accountPassword =
+          'Password awal minimal 8 karakter dan harus mengandung huruf serta angka.';
       }
       if (accountRole !== 'employee' && accountRole !== 'manager') {
         nextErrors.accountRole = 'Pilih role akun yang valid.';
@@ -356,7 +362,7 @@ export default function EmployeeFormModal({
                       id="emp-account-password"
                       type={showPassword ? 'text' : 'password'}
                       autoComplete="new-password"
-                      placeholder="Minimal 6 karakter"
+                      placeholder="Min. 8 karakter, huruf & angka"
                       value={accountPassword}
                       onChange={(e) => {
                         setAccountPassword(e.target.value);

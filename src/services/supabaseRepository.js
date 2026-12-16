@@ -1,9 +1,4 @@
 import { supabase } from '../utils/supabase.js';
-import {
-  calculateDistanceMeters,
-  formatDistanceMeters,
-  hasOfficeGeofence,
-} from '../features/absen/geoUtils.js';
 
 function isMissingGeoColumnsError(err) {
   const msg = String(err?.message || '').toLowerCase();
@@ -178,12 +173,24 @@ export async function fetchUserProfile(userId) {
 
 export async function fetchOfficesAndShifts() {
   const client = assertClient();
-  let officesRes = await client
-    .from('offices')
-    .select('id, name, latitude, longitude, radius_meters')
-    .order('name', { ascending: true });
+  const { data: sessionData } = await client.auth.getSession();
+  const hasAuthenticatedSession = Boolean(sessionData?.session?.access_token);
 
-  if (officesRes.error && isMissingGeoColumnsError(officesRes.error)) {
+  // Anon hanya di-GRANT kolom id & name pada offices; jangan minta kolom geofence sebelum login.
+  let officesRes = hasAuthenticatedSession
+    ? await client
+        .from('offices')
+        .select('id, name, latitude, longitude, radius_meters')
+        .order('name', { ascending: true })
+    : await client
+        .from('offices')
+        .select('id, name')
+        .order('name', { ascending: true });
+
+  if (
+    officesRes.error &&
+    (isMissingGeoColumnsError(officesRes.error) || officesRes.error.code === '42501')
+  ) {
     officesRes = await client
       .from('offices')
       .select('id, name')
@@ -379,148 +386,101 @@ export async function upsertAttendanceRecordToDb(record) {
   return mapAttendanceFromDb(data);
 }
 
-async function verifyOfficeGeofenceInDb(client, officeId, officeName, coords) {
-  if (!officeId) return;
-
-  const { data, error } = await client
-    .from('offices')
-    .select('id, name, latitude, longitude, radius_meters')
-    .eq('id', officeId)
-    .maybeSingle();
-
-  if (error) {
-    if (isMissingGeoColumnsError(error)) return;
-    throw error;
-  }
-
-  if (!data) return;
-  const office = mapOfficeFromDb(data);
-  if (!hasOfficeGeofence(office)) return;
-
-  if (
-    !coords ||
-    !Number.isFinite(Number(coords.latitude)) ||
-    !Number.isFinite(Number(coords.longitude))
-  ) {
-    throw new Error(
-      `Lokasi GPS diperlukan untuk absen di ${office.name || officeName || officeId}.`
-    );
-  }
-
-  const distance = calculateDistanceMeters(
-    Number(coords.latitude),
-    Number(coords.longitude),
-    Number(office.latitude),
-    Number(office.longitude)
-  );
-  const maxRadius = Number(office.radiusMeters);
-
-  if (distance > maxRadius) {
-    throw new Error(
-      `Lokasi Anda berada di luar radius ${office.name || officeName || officeId} (jarak terdeteksi ${formatDistanceMeters(distance)}, batas maksimal ${maxRadius} m).`
-    );
-  }
+function toFiniteNumberOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
 }
 
-async function verifyEmployeeDeviceInDb(client, employeeId, deviceId) {
-  if (!employeeId) return;
+function parseRpcAppError(err) {
+  const raw = String(err?.message || '').trim();
+  const match = raw.match(/^([A-Z][A-Z0-9_]+):\s*([\s\S]+)$/);
+  if (!match) return null;
+  return { code: match[1], message: match[2].trim() };
+}
 
-  const { data, error } = await client
-    .from('employees')
-    .select('trusted_device_id')
-    .eq('id', employeeId)
-    .maybeSingle();
+function createMappedRpcError(parsed) {
+  const mapped = new Error(parsed.message);
+  mapped.code = parsed.code;
+  return mapped;
+}
 
-  if (error) {
-    if (isMissingDeviceSchemaError(error)) return;
-    throw error;
-  }
+function mapAttendanceRpcError(err) {
+  const parsed = parseRpcAppError(err);
+  if (parsed) return createMappedRpcError(parsed);
 
-  if (!data || !data.trusted_device_id) return;
-
-  if (!deviceId || data.trusted_device_id !== deviceId) {
-    throw new Error(
-      'Perangkat ini tidak terdaftar untuk akun Anda. Ajukan izin perangkat baru ke Manajer/HR terlebih dahulu.'
+  if (isMissingDeviceSchemaError(err)) {
+    return new Error(
+      'Fitur keamanan absensi belum diaktifkan di database. Jalankan SQL migrasi terbaru di Supabase SQL Editor.'
     );
   }
+
+  return new Error('Gagal mencatat absensi. Silakan periksa koneksi lalu coba lagi.');
+}
+
+function mapDecisionRpcError(err, fallbackMessage) {
+  const parsed = parseRpcAppError(err);
+  if (parsed) return createMappedRpcError(parsed);
+
+  if (err?.code === 'PGRST202' || isMissingDeviceSchemaError(err)) {
+    return new Error(
+      'Fitur persetujuan atomik belum diaktifkan di database. Jalankan SQL migrasi terbaru di Supabase SQL Editor.'
+    );
+  }
+
+  return new Error(fallbackMessage || 'Gagal memperbarui status pengajuan. Silakan coba lagi.');
+}
+
+async function callSubmitQrAttendance(client, {
+  officeId,
+  shiftCode,
+  action,
+  coords,
+  deviceId,
+}) {
+  const { data, error } = await client.rpc('submit_qr_attendance', {
+    p_office_id: officeId || null,
+    p_shift_code: shiftCode || null,
+    p_action: action,
+    p_latitude: toFiniteNumberOrNull(coords?.latitude),
+    p_longitude: toFiniteNumberOrNull(coords?.longitude),
+    p_accuracy_meters: toFiniteNumberOrNull(coords?.accuracy),
+    p_device_id: deviceId || null,
+  });
+
+  if (error) throw mapAttendanceRpcError(error);
+  if (!data || typeof data !== 'object') {
+    throw new Error('Respons absensi dari server tidak valid.');
+  }
+  return data;
 }
 
 export async function recordQrCheckInToDb(record) {
   const client = assertClient();
-  await verifyEmployeeDeviceInDb(client, record.employeeId, record.deviceId);
-  await verifyOfficeGeofenceInDb(client, record.officeId, record.office, record.coords);
-
-  const { data: existing, error: fetchError } = await client
-    .from('attendance_records')
-    .select('id, office_id, office_name, check_in_time')
-    .eq('employee_id', record.employeeId)
-    .eq('attendance_date', record.date)
-    .maybeSingle();
-
-  if (fetchError) throw fetchError;
-
-  if (existing && existing.check_in_time) {
-    if (existing.office_id && record.officeId && existing.office_id !== record.officeId) {
-      throw new Error(
-        `Anda sudah check-in hari ini di ${existing.office_name || existing.office_id}. Tidak dapat melakukan check-in di ${record.office || record.officeId}.`
-      );
-    }
-    throw new Error(
-      `Anda sudah melakukan check-in hari ini di ${existing.office_name || record.office || 'kantor tersebut'}.`
-    );
-  }
-
-  return upsertAttendanceRecordToDb({
-    ...record,
-    source: 'qr-absen',
+  const data = await callSubmitQrAttendance(client, {
+    officeId: record.officeId,
+    shiftCode: record.shiftId ?? record.shiftCode,
+    action: 'check_in',
+    coords: record.coords,
+    deviceId: record.deviceId,
   });
+  return mapAttendanceFromDb(data);
 }
 
 export async function recordQrCheckOutToDb({
-  employeeId,
-  date,
   officeId,
-  officeName,
-  checkOutTime,
   coords,
   deviceId,
+  shiftCode,
 }) {
   const client = assertClient();
-  await verifyEmployeeDeviceInDb(client, employeeId, deviceId);
-  await verifyOfficeGeofenceInDb(client, officeId, officeName, coords);
-
-  const { data: existing, error: fetchError } = await client
-    .from('attendance_records')
-    .select('id, office_id, office_name, check_in_time, check_out_time')
-    .eq('employee_id', employeeId)
-    .eq('attendance_date', date)
-    .maybeSingle();
-
-  if (fetchError) throw fetchError;
-
-  if (!existing || !existing.check_in_time) {
-    throw new Error('Data check-in hari ini tidak ditemukan.');
-  }
-
-  if (existing.office_id && officeId && existing.office_id !== officeId) {
-    throw new Error(
-      `Anda sudah check-in hari ini di ${existing.office_name || existing.office_id}. Check-out tidak dapat dilakukan dari ${officeName || officeId}.`
-    );
-  }
-
-  if (existing.check_out_time) {
-    throw new Error('Check-out hari ini sudah tercatat sebelumnya.');
-  }
-
-  const { data, error } = await client
-    .from('attendance_records')
-    .update({ check_out_time: checkOutTime })
-    .eq('id', existing.id)
-    .eq('employee_id', employeeId)
-    .select()
-    .single();
-
-  if (error) throw error;
+  const data = await callSubmitQrAttendance(client, {
+    officeId,
+    shiftCode: shiftCode || null,
+    action: 'check_out',
+    coords,
+    deviceId,
+  });
   return mapAttendanceFromDb(data);
 }
 
@@ -558,39 +518,28 @@ export async function createLeaveRequestInDb(payload) {
   return mapLeaveRequestFromDb(data);
 }
 
-export async function decideLeaveRequestInDb({
-  requestId,
-  nextStatus,
-  decisionNote,
-  decidedBy,
-  approveLeaveDays = 0,
-  employeeId = null,
-  currentUsedLeave = 0,
-}) {
+export async function decideLeaveRequestInDb({ requestId, nextStatus, decisionNote }) {
   const client = assertClient();
-  const { data, error } = await client
-    .from('leave_requests')
-    .update({
-      status: nextStatus,
-      decision_note: decisionNote,
-      decided_by: decidedBy || null,
-      decided_at: new Date().toISOString(),
-    })
-    .eq('id', requestId)
-    .select()
-    .single();
+  const { data, error } = await client.rpc('decide_leave_request', {
+    p_request_id: requestId,
+    p_decision: nextStatus,
+    p_note: decisionNote || null,
+  });
 
-  if (error) throw error;
-
-  if (nextStatus === 'Disetujui' && approveLeaveDays > 0 && employeeId) {
-    const { error: empError } = await client
-      .from('employees')
-      .update({ used_leave: Math.max(0, Number(currentUsedLeave) || 0) + approveLeaveDays })
-      .eq('id', employeeId);
-    if (empError) throw empError;
+  if (error) {
+    throw mapDecisionRpcError(
+      error,
+      'Gagal memperbarui status pengajuan cuti. Silakan coba lagi.'
+    );
+  }
+  if (!data?.request) {
+    throw new Error('Respons persetujuan cuti dari server tidak valid.');
   }
 
-  return mapLeaveRequestFromDb(data);
+  return {
+    request: mapLeaveRequestFromDb(data.request),
+    quotaDeductedDays: Math.max(0, Number(data.quota_deducted_days) || 0),
+  };
 }
 
 export async function fetchDeviceChangeRequests() {
@@ -691,77 +640,30 @@ export async function decideDeviceChangeRequestInDb({
   requestId,
   nextStatus,
   decisionNote,
-  decidedBy,
 }) {
   const client = assertClient();
-  const { data: targetRow, error: targetError } = await client
-    .from('device_change_requests')
-    .select('*')
-    .eq('id', requestId)
-    .single();
+  const { data, error } = await client.rpc('decide_device_change_request', {
+    p_request_id: requestId,
+    p_decision: nextStatus,
+    p_note: decisionNote || null,
+  });
 
-  if (targetError) throw targetError;
-
-  let updatedEmployee = null;
-  let clearedEmployeeId = null;
-  const nowIso = new Date().toISOString();
-
-  if (nextStatus === 'Disetujui') {
-    const { data: conflictEmp, error: conflictLookupErr } = await client
-      .from('employees')
-      .select('id')
-      .eq('trusted_device_id', targetRow.requested_device_id)
-      .neq('id', targetRow.employee_id)
-      .maybeSingle();
-
-    if (conflictLookupErr) throw conflictLookupErr;
-
-    if (conflictEmp?.id) {
-      const { error: clearErr } = await client
-        .from('employees')
-        .update({
-          trusted_device_id: null,
-          trusted_device_label: '',
-          trusted_device_bound_at: null,
-        })
-        .eq('id', conflictEmp.id);
-      if (clearErr) throw clearErr;
-      clearedEmployeeId = conflictEmp.id;
-    }
-
-    const { data: empData, error: empUpdateErr } = await client
-      .from('employees')
-      .update({
-        trusted_device_id: targetRow.requested_device_id,
-        trusted_device_label: targetRow.requested_device_label || 'Perangkat Baru',
-        trusted_device_bound_at: nowIso,
-      })
-      .eq('id', targetRow.employee_id)
-      .select('*')
-      .single();
-
-    if (empUpdateErr) throw empUpdateErr;
-    updatedEmployee = mapEmployeeFromDb(empData);
+  if (error) {
+    throw mapDecisionRpcError(
+      error,
+      'Gagal memperbarui izin perangkat. Silakan coba lagi.'
+    );
+  }
+  if (!data?.request) {
+    throw new Error('Respons persetujuan perangkat dari server tidak valid.');
   }
 
-  const { data: updatedReq, error: reqUpdateErr } = await client
-    .from('device_change_requests')
-    .update({
-      status: nextStatus,
-      decision_note: decisionNote,
-      decided_by: decidedBy || null,
-      decided_at: nowIso,
-    })
-    .eq('id', requestId)
-    .select('*')
-    .single();
-
-  if (reqUpdateErr) throw reqUpdateErr;
-
   return {
-    request: mapDeviceChangeRequestFromDb(updatedReq),
-    updatedEmployee,
-    clearedEmployeeId,
+    request: mapDeviceChangeRequestFromDb(data.request),
+    updatedEmployee: data.updated_employee
+      ? mapEmployeeFromDb(data.updated_employee)
+      : null,
+    clearedEmployeeId: data.cleared_employee_id || null,
   };
 }
 

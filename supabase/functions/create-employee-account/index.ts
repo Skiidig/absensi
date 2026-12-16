@@ -1,18 +1,43 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+const ALLOWED_ACCOUNT_ROLES = new Set(['employee', 'manager']);
+const MAX_LEAVE_QUOTA = 60;
 
-function jsonResponse(body: Record<string, unknown>, status = 200) {
+function normalizeOrigin(origin: string | null): string {
+  return (origin || '').trim().replace(/\/+$/, '');
+}
+
+function readAllowedOrigins(): string[] {
+  return (Deno.env.get('ALLOWED_ORIGINS') ?? '')
+    .split(',')
+    .map((origin) => normalizeOrigin(origin))
+    .filter(Boolean);
+}
+
+function buildCorsHeaders(origin: string | null): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+  if (origin) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+  return headers;
+}
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status = 200,
+  origin: string | null = null
+) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
-      ...corsHeaders,
+      ...buildCorsHeaders(origin),
       'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
     },
   });
 }
@@ -27,19 +52,39 @@ function computeInitials(name: unknown): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+function clampInteger(value: unknown, min: number, max: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return min;
+  return Math.min(max, Math.max(min, Math.trunc(num)));
+}
+
 Deno.serve(async (req: Request) => {
+  const origin = normalizeOrigin(req.headers.get('Origin'));
+  const allowedOrigins = readAllowedOrigins();
+  const isAllowedOrigin = Boolean(origin) && allowedOrigins.includes(origin);
+
+  if (!isAllowedOrigin) {
+    if (allowedOrigins.length === 0) {
+      console.error('[create-employee-account] ALLOWED_ORIGINS belum dikonfigurasi.');
+    }
+    return jsonResponse({ error: 'Origin permintaan tidak diizinkan.' }, 403, null);
+  }
+
+  const respond = (body: Record<string, unknown>, status = 200) =>
+    jsonResponse(body, status, origin);
+
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: buildCorsHeaders(origin) });
   }
 
   if (req.method !== 'POST') {
-    return jsonResponse({ error: 'Metode request harus POST.' }, 405);
+    return respond({ error: 'Metode request harus POST.' }, 405);
   }
 
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
-      return jsonResponse({ error: 'Sesi login tidak ditemukan.' }, 401);
+      return respond({ error: 'Sesi login tidak ditemukan.' }, 401);
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -47,10 +92,8 @@ Deno.serve(async (req: Request) => {
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
     if (!supabaseUrl || !supabaseAnonKey || !serviceRoleKey) {
-      return jsonResponse(
-        { error: 'Konfigurasi server Supabase Edge Function belum lengkap.' },
-        500
-      );
+      console.error('[create-employee-account] Konfigurasi Supabase server belum lengkap.');
+      return respond({ error: 'Konfigurasi server belum lengkap.' }, 500);
     }
 
     const supabaseUser = createClient(supabaseUrl, supabaseAnonKey, {
@@ -69,7 +112,8 @@ Deno.serve(async (req: Request) => {
     } = await supabaseUser.auth.getUser();
 
     if (userError || !user) {
-      return jsonResponse({ error: 'Sesi login tidak valid atau kedaluwarsa.' }, 401);
+      console.error('[create-employee-account] Sesi login tidak valid:', userError);
+      return respond({ error: 'Sesi login tidak valid atau kedaluwarsa.' }, 401);
     }
 
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
@@ -86,19 +130,20 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     if (callerError) {
-      return jsonResponse({ error: callerError.message }, 500);
+      console.error('[create-employee-account] Gagal memeriksa profil pemanggil:', callerError);
+      return respond({ error: 'Gagal memeriksa hak akses akun.' }, 500);
     }
 
     if (callerProfile?.role !== 'manager') {
-      return jsonResponse(
+      return respond(
         { error: 'Hanya Manajer/HR yang dapat membuat akun karyawan.' },
         403
       );
     }
 
     const rawBody = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!rawBody || typeof rawBody !== 'object') {
-      return jsonResponse({ error: 'Data permintaan tidak valid.' }, 400);
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+      return respond({ error: 'Data permintaan tidak valid.' }, 400);
     }
 
     const body = rawBody;
@@ -109,24 +154,67 @@ Deno.serve(async (req: Request) => {
     const phone = String(body.phone || '').trim();
     const workSchedule = String(body.workSchedule || '').trim() || '-';
     const offWeekdays = Array.isArray(body.offWeekdays)
-      ? body.offWeekdays
-          .map(Number)
-          .filter((d: number) => Number.isInteger(d) && d >= 0 && d <= 6)
+      ? Array.from(
+          new Set(
+            body.offWeekdays
+              .map(Number)
+              .filter((d: number) => Number.isInteger(d) && d >= 0 && d <= 6)
+          )
+        )
       : [];
-    const leaveQuota = Math.max(0, Number(body.leaveQuota) || 0);
-    const usedLeave = Math.max(0, Number(body.usedLeave) || 0);
-    const officeId = body.officeId ? String(body.officeId).trim() : null;
+    const leaveQuota = clampInteger(body.leaveQuota, 0, MAX_LEAVE_QUOTA);
+    const usedLeave = clampInteger(body.usedLeave, 0, leaveQuota);
+    const officeIdInput = body.officeId ? String(body.officeId).trim() : '';
     const password = String(body.password || '');
-    const accountRole = body.accountRole === 'manager' ? 'manager' : 'employee';
+    const accountRoleInput =
+      body.accountRole === undefined || body.accountRole === null || body.accountRole === ''
+        ? 'employee'
+        : String(body.accountRole).trim();
+    const accountRole = ALLOWED_ACCOUNT_ROLES.has(accountRoleInput)
+      ? accountRoleInput
+      : null;
 
     if (!name) {
-      return jsonResponse({ error: 'Nama lengkap karyawan wajib diisi.' }, 400);
+      return respond({ error: 'Nama lengkap karyawan wajib diisi.' }, 400);
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return jsonResponse({ error: 'Format email tidak valid.' }, 400);
+    if (name.length > 150) {
+      return respond({ error: 'Nama lengkap karyawan terlalu panjang.' }, 400);
     }
-    if (password.length < 6) {
-      return jsonResponse({ error: 'Password awal minimal 6 karakter.' }, 400);
+    if (role.length > 100) {
+      return respond({ error: 'Jabatan karyawan terlalu panjang.' }, 400);
+    }
+    if (division.length > 100) {
+      return respond({ error: 'Divisi karyawan terlalu panjang.' }, 400);
+    }
+    if (accountRole === null) {
+      return respond({ error: 'Role akun tidak valid.' }, 400);
+    }
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return respond({ error: 'Format email tidak valid.' }, 400);
+    }
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      return respond(
+        { error: 'Password awal minimal 8 karakter dan harus mengandung huruf serta angka.' },
+        400
+      );
+    }
+
+    let officeId: string | null = null;
+    if (officeIdInput) {
+      const { data: officeRow, error: officeError } = await supabaseAdmin
+        .from('offices')
+        .select('id')
+        .eq('id', officeIdInput)
+        .maybeSingle();
+
+      if (officeError) {
+        console.error('[create-employee-account] Gagal memvalidasi kantor:', officeError);
+        return respond({ error: 'Gagal memvalidasi kantor karyawan.' }, 500);
+      }
+      if (!officeRow) {
+        return respond({ error: 'Kantor yang dipilih tidak ditemukan.' }, 400);
+      }
+      officeId = officeIdInput;
     }
 
     const { data: authData, error: createAuthError } =
@@ -137,8 +225,9 @@ Deno.serve(async (req: Request) => {
       });
 
     if (createAuthError || !authData?.user) {
-      return jsonResponse(
-        { error: createAuthError?.message || 'Gagal membuat akun login di Supabase Auth.' },
+      console.error('[create-employee-account] Gagal membuat akun Auth:', createAuthError);
+      return respond(
+        { error: 'Gagal membuat akun login karyawan. Periksa kembali email lalu coba lagi.' },
         400
       );
     }
@@ -149,7 +238,7 @@ Deno.serve(async (req: Request) => {
       .from('employees')
       .insert({
         name,
-        initials: String(body.initials || '').trim() || computeInitials(name),
+        initials: String(body.initials || '').trim().slice(0, 10) || computeInitials(name),
         role,
         division,
         email,
@@ -164,13 +253,14 @@ Deno.serve(async (req: Request) => {
       .single();
 
     if (empError || !createdEmployee) {
+      console.error('[create-employee-account] Gagal menyimpan karyawan:', empError);
       try {
         await supabaseAdmin.auth.admin.deleteUser(createdUserId);
-      } catch {
-        // abaikan error rollback
+      } catch (rollbackErr) {
+        console.error('[create-employee-account] Gagal rollback user Auth:', rollbackErr);
       }
-      return jsonResponse(
-        { error: empError?.message || 'Gagal menyimpan data karyawan ke database.' },
+      return respond(
+        { error: 'Gagal menyimpan data karyawan. Periksa kembali data lalu coba lagi.' },
         400
       );
     }
@@ -183,23 +273,21 @@ Deno.serve(async (req: Request) => {
     });
 
     if (profileError) {
+      console.error('[create-employee-account] Gagal menyimpan profil akun:', profileError);
       try {
         await supabaseAdmin.from('employees').delete().eq('id', createdEmployee.id);
-      } catch {
-        // abaikan error rollback
+      } catch (rollbackErr) {
+        console.error('[create-employee-account] Gagal rollback karyawan:', rollbackErr);
       }
       try {
         await supabaseAdmin.auth.admin.deleteUser(createdUserId);
-      } catch {
-        // abaikan error rollback
+      } catch (rollbackErr) {
+        console.error('[create-employee-account] Gagal rollback user Auth:', rollbackErr);
       }
-      return jsonResponse(
-        { error: profileError.message || 'Gagal menyimpan role akun karyawan.' },
-        400
-      );
+      return respond({ error: 'Gagal menyelesaikan pembuatan akun karyawan.' }, 500);
     }
 
-    return jsonResponse(
+    return respond(
       {
         employee: createdEmployee,
         account: {
@@ -211,9 +299,7 @@ Deno.serve(async (req: Request) => {
       200
     );
   } catch (err) {
-    return jsonResponse(
-      { error: err instanceof Error ? err.message : 'Terjadi kesalahan pada server.' },
-      500
-    );
+    console.error('[create-employee-account] Kesalahan tidak terduga:', err);
+    return respond({ error: 'Terjadi kesalahan pada server.' }, 500);
   }
 });
