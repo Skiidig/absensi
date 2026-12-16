@@ -4,6 +4,13 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const ALLOWED_ACCOUNT_ROLES = new Set(['employee', 'manager']);
 const MAX_LEAVE_QUOTA = 60;
 
+// Fallback origin produksi/preview proyek ini saat ALLOWED_ORIGINS belum diset.
+const FALLBACK_ALLOWED_ORIGIN_PATTERNS = [
+  /^https:\/\/absensi-psi-nine\.vercel\.app$/,
+  /^https:\/\/absensi-[a-z0-9-]+-romeroyoga005-5874s-projects\.vercel\.app$/,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+];
+
 function normalizeOrigin(origin: string | null): string {
   return (origin || '').trim().replace(/\/+$/, '');
 }
@@ -61,12 +68,13 @@ function clampInteger(value: unknown, min: number, max: number): number {
 Deno.serve(async (req: Request) => {
   const origin = normalizeOrigin(req.headers.get('Origin'));
   const allowedOrigins = readAllowedOrigins();
-  const isAllowedOrigin = Boolean(origin) && allowedOrigins.includes(origin);
+  const isAllowedOrigin =
+    Boolean(origin) &&
+    (allowedOrigins.length > 0
+      ? allowedOrigins.includes(origin)
+      : FALLBACK_ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin)));
 
   if (!isAllowedOrigin) {
-    if (allowedOrigins.length === 0) {
-      console.error('[create-employee-account] ALLOWED_ORIGINS belum dikonfigurasi.');
-    }
     return jsonResponse({ error: 'Origin permintaan tidak diizinkan.' }, 403, null);
   }
 
