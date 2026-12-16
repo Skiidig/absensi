@@ -1,0 +1,170 @@
+# AGENTS.md — Panduan Pengembangan GSU Absensi
+
+Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dapat melanjutkan pengembangan **GSU Absensi** di sesi atau perangkat mana pun tanpa kehilangan konteks teknis dan aturan bisnis.
+
+---
+
+## 1. Ringkasan Proyek & Tech Stack
+
+- **Nama Proyek:** `gsu-absensi-dashboard` (GSU Absensi)
+- **Frontend:** React 19 + Vite 6 + plain CSS (`src/styles/tokens.css`, `src/styles/global.css`, `src/features/auth/login.css`)
+- **Backend / Database:** Supabase (PostgreSQL, Supabase Auth, Row Level Security / RLS, Realtime Subscriptions, Edge Function `create-employee-account`)
+- **Hosting:** Vercel (SPA rewrite via `vercel.json`)
+- **Bahasa UI:** Bahasa Indonesia
+
+---
+
+## 2. Setup Awal di Perangkat Baru
+
+1. **Prasyarat:** Node.js >= 20 LTS, npm, dan Git.
+2. **Instalasi dependensi:**
+   ```bash
+   npm install
+   ```
+3. **Konfigurasi Environment:**
+   - Salin `.env.example` menjadi `.env.local`.
+   - Isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY` dari Dashboard Supabase proyek terkait.
+   - **Dilarang keras** meng-commit `.env.local`, service role key, atau kredensial akun ke Git.
+4. **Database Supabase (untuk proyek Supabase baru):**
+   - Jalankan seluruh isi `supabase/schema.sql` di **Supabase SQL Editor**.
+   - Untuk proyek Supabase yang sudah berjalan, terapkan file migrasi inkremental di `supabase/migrations/` sesuai urutan tanggal.
+5. **Perintah Utama:**
+   - `npm run dev` — Jalankan dev server lokal Vite (`http://localhost:5173`).
+   - `npm run build` — Build produksi ke folder `dist/` (**wajib lulus sebelum selesai atau push**).
+   - `npm run preview` — Pratinjau hasil build produksi secara lokal.
+
+> **Catatan `package.json`:** Pertahankan `"allowScripts": { "esbuild": false }` agar build npm/Vercel tidak memunculkan peringatan `allowScripts` pada `esbuild`.
+
+---
+
+## 3. Struktur Folder & File Penting
+
+```text
+.
+├── AGENTS.md                        # Panduan agent & konteks bisnis (dokumen ini)
+├── README.md                        # Panduan setup & alur kerja developer
+├── .editorconfig                    # Standar indentasi & line ending lintas editor
+├── .env.example                     # Template variabel env Vite/Supabase (tanpa rahasia)
+├── vercel.json                      # SPA rewrite semua route ke /index.html
+├── vite.config.js                   # Konfigurasi Vite + @vitejs/plugin-react
+├── src/
+│   ├── main.jsx                     # Entry point React + import tokens.css & global.css
+│   ├── app/
+│   │   └── App.jsx                  # Routing client-side, auth/profile/realtime state, handlers
+│   ├── utils/
+│   │   └── supabase.js              # Inisialisasi client Supabase (VITE_SUPABASE_URL & key)
+│   ├── services/
+│   │   ├── supabaseRepository.js    # Semua query CRUD, RPC, Edge Function, & Realtime Supabase
+│   │   └── attendanceService.js     # Logika kalender periode, status matriks, helper tanggal
+│   ├── components/
+│   │   ├── common/                  # Icons.jsx, Modal.jsx, StatusBadge.jsx
+│   │   └── layout/                  # AppShell.jsx, Topbar.jsx (Sidebar.jsx legacy tdk dipakai di shell)
+│   ├── features/
+│   │   ├── absen/
+│   │   │   ├── AbsenPage.jsx        # Halaman scan QR (/absen): check-in, check-out, GPS, device lock
+│   │   │   ├── shiftConfig.js       # Jadwal shift 6 kantor, jendela check-in/out & helper waktu
+│   │   │   ├── geoUtils.js          # Geolocation API, hitung jarak Haversine, validasi radius
+│   │   │   └── deviceUtils.js       # ID perangkat browser (`gsu_absensi_device_id_v1`) & label OS/Browser
+│   │   ├── approvals/
+│   │   │   ├── ApprovalsPage.jsx    # Persetujuan Cuti/Izin & Izin Perangkat + Ekspor .xls + Lokasi Kantor
+│   │   │   ├── ApprovalDetailModal.jsx # Detail & aksi setujui/tolak pengajuan cuti maupun perangkat
+│   │   │   └── OfficeLocationModal.jsx # Pengaturan koordinat Latitude/Longitude & Radius GPS per kantor
+│   │   ├── auth/
+│   │   │   ├── LoginPage.jsx        # Halaman login email/password
+│   │   │   └── login.css            # Styling khusus halaman login
+│   │   ├── dashboard/
+│   │   │   ├── DashboardPage.jsx    # Dashboard Manajer/HR
+│   │   │   ├── EmployeeDashboardPage.jsx # Dashboard Karyawan (termasuk panel aktivitas & cuti)
+│   │   │   ├── AttendanceMatrix.jsx # Matriks rekap desktop + Daily Feed & Date Strip mobile
+│   │   │   ├── AttendanceRecordModal.jsx # Pencatatan/edit absensi manual oleh HR
+│   │   │   ├── EmployeeActivity.jsx # Panel Aktivitas Karyawan (scrollable > 6 item di desktop)
+│   │   │   ├── FutureEvents.jsx     # Panel "Status Cuti & Izin" (scrollable > 6 item di desktop)
+│   │   │   └── PeopleGuide.jsx      # Komponen panduan tim
+│   │   ├── employees/
+│   │   │   ├── EmployeePage.jsx     # Direktori karyawan (desktop lengkap, mobile 2 kolom)
+│   │   │   ├── EmployeeProfile.jsx  # Detail profil karyawan & riwayat absensi
+│   │   │   ├── EmployeeFormModal.jsx # Tambah/edit karyawan (+ pembuatan akun Auth)
+│   │   │   └── LeaveRequestModal.jsx # Form ajukan cuti / izin sakit
+│   │   └── supabaseTest/
+│   │       └── SupabaseTestPage.jsx # Halaman diagnosa koneksi Supabase (/test-supabase)
+│   └── styles/
+│       ├── tokens.css               # Design tokens (warna, radius, shadow, durasi transisi)
+│       └── global.css               # Styling global aplikasi, modal, tabel, /absen, skeleton loading
+├── supabase/
+│   ├── schema.sql                   # Skema lengkap idempoten (tabel, RLS, RPC, seed, realtime)
+│   ├── migrations/                  # Skrip migrasi inkremental bertanggal (YYYYMMDD_*.sql)
+│   └── functions/
+│       └── create-employee-account/ # Edge Function Supabase untuk buat akun karyawan baru
+└── docs/                            # Dokumentasi setup, role, & deployment
+```
+
+---
+
+## 4. Routing & Peran Pengguna
+
+- `/` — Jika belum login menampilkan `LoginPage`; jika sudah login menampilkan workspace sesuai `public.user_profiles.role`:
+  - `'manager'`: akses penuh (`Dashboard`, `Karyawan`, `Persetujuan`, `Lokasi Kantor`, `Ekspor .xls`).
+  - `'employee'`: akses `Dashboard` karyawan (`EmployeeDashboardPage`) dan `Profil Saya` (`EmployeeProfile`).
+- `/absen?office=<id>` atau `/absen?kantor=<id>` — Halaman absensi QR karyawan (`AbsenPage.jsx`).
+- `/test-supabase` — Halaman verifikasi koneksi & skema Supabase (`SupabaseTestPage.jsx`).
+
+---
+
+## 5. Aturan Bisnis & Invarian (Wajib Dipatuhi)
+
+### A. Daftar Kantor & Jadwal Shift Resmi
+1. `tanah-lot-1` (**Tanah Lot 1**): `pagi` (`08:00–16:00`), `sore` (`11:00–19:00`), `pagi-sore` (`08:00–19:00`).
+2. `tanah-lot-2` (**Tanah Lot 2**): `sore` (`11:00–16:00`).
+3. `sanur` (**Sanur**): `pagi` (`07:00–15:00`).
+4. `tanjung-benoa` (**Tanjung Benoa**): `pagi` (`08:00–16:00`), `sore` (`15:00–23:00`), `pagi-sore` (`08:00–23:00`).
+5. `ks-square` (**KS Square**): `pagi` (`08:00–16:00`), `sore` (`15:00–22:00`), `pagi-sore` (`08:00–22:00`).
+6. `semat` (**Semat**): `pagi` (`08:00–16:00`), `mid` (`10:00–18:00`), `sore` (`15:00–22:00`), `pagi-sore` (`08:00–22:00`).
+
+> **Penting:** `getShiftsForOffice(officeId, dbShifts)` di `src/features/absen/shiftConfig.js` selalu memprioritaskan data `public.office_shifts` dari Supabase bila tersedia. Jika menambah/mengubah shift di kode, **wajib** memperbarui `supabase/schema.sql` dan menambahkan skrip migrasi di `supabase/migrations/` agar Supabase ikut sinkron. (Catatan: `docs/ABSENSI_CHECKIN_CHECKOUT.md` adalah spesifikasi awal lama sebelum penambahan shift `pagi-sore` pada `tanah-lot-1` dan fitur keamanan lanjutan.)
+
+### B. Aturan Jendela Check-in & Check-out (`shiftConfig.js` & `AbsenPage.jsx`)
+- **Check-in (`CHECKIN_OPEN_BEFORE_MINUTES = 60`, `CHECKIN_CLOSE_AFTER_MINUTES = 60`):**
+  - Dibuka **1 jam sebelum** jam mulai shift dan ditutup **1 jam setelah** jam mulai shift, berlaku seragam untuk semua shift (Pagi, Mid, Sore, Pagi & Sore).
+  - Selama belum memilih shift atau jika semua shift kantor tutup (`allShiftsClosed`) atau shift terpilih di luar jam (`isCheckInClosed`), tombol submit berwarna abu-abu terkunci (`.absen-submit-btn--locked`) dan dinonaktifkan.
+  - Opsi pada dropdown shift yang di luar jam ditandai `· Tutup` atau `· Belum buka` (tetap dapat dipilih agar user melihat jam buka/tutupnya).
+  - Status Check-in QR saat ini tercatat sebagai `'Hadir'` selama jendela check-in aktif.
+- **Check-out (`CHECKOUT_EARLY_TOLERANCE_MINUTES = 20`):**
+  - Tombol Check-out terkunci (`.absen-checkout-btn--locked`) hingga **20 menit sebelum** jam selesai shift (`checkoutTime`), lalu terbuka hingga pukul `23:59`.
+- Karyawan yang sudah Check-in di satu kantor pada hari yang sama tidak boleh Check-in/Check-out dari QR kantor berbeda.
+
+### C. Keamanan Lapis 1 — GPS Geofencing per Kantor
+- Kolom di `public.offices`: `latitude`, `longitude`, `radius_meters` (rentang valid `10–5000` meter, default rekomendasi `75` m saat mengisi lewat tombol **"Ambil Lokasi Saya"** di `OfficeLocationModal.jsx`).
+- Pengaturan koordinat & radius dilakukan oleh Manajer/HR di menu **Persetujuan → Lokasi Kantor**, **tidak** mengubah isi URL QR code yang sudah dicetak (`?office=<id>`).
+- Jika koordinat & radius kantor terisi, check-in maupun check-out mewajibkan posisi GPS berada di dalam radius kantor (`verifyOfficeGeofenceInDb` & `evaluateOfficeGeofence`).
+
+### D. Keamanan Lapis 2 — Device Binding & Izin Perangkat (`deviceUtils.js`)
+- HP/browser pertama karyawan saat membuka `/absen` otomatis didaftarkan ke `employees.trusted_device_id` via RPC `public.register_first_trusted_device` (indeks unik per `trusted_device_id`).
+- Jika akun dibuka di perangkat lain, atau perangkat tersebut sudah terdaftar ke akun karyawan lain (`mismatch` / `device_conflict`), akses absen diblokir (`renderDeviceBlockedStage`) dan karyawan hanya bisa mengajukan izin ganti perangkat ke `public.device_change_requests`.
+- Manajer/HR meninjau, menyetujui, atau menolak permintaan izin perangkat di halaman **Persetujuan** (`ApprovalsPage.jsx` & `ApprovalDetailModal.jsx`), tergabung bersama persetujuan cuti/izin.
+- **Aturan pesan keamanan:** Jangan pernah menampilkan tips atau kalimat di UI yang membocorkan celah atau cara mengakali sistem (mis. menyarankan incognito/clear storage).
+
+### E. Keputusan UI/UX yang Sudah Final
+- **Layout navigasi:** Hanya memakai navigasi atas (`Topbar.jsx`); jangan mengembalikan sidebar kiri. Pada mobile, topbar tetap sticky menempel ke tepi atas.
+- **Penempatan widget:** Panel `Aktivitas Karyawan` dan `Status Cuti & Izin` berada di area dashboard karyawan (`EmployeeDashboardPage.jsx`); kedua panel memiliki scroll internal di mobile maupun saat item > 6 di desktop.
+- **Tampilan mobile:** Matriks absensi menggunakan mode *Daily Feed + Horizontal Date Strip* (`AttendanceMatrix.jsx`); tabel direktori karyawan di mobile menampilkan 2 kolom (`Karyawan & Divisi` dan `Kontak`) tanpa scroll horizontal.
+- **Loading & Animasi:** Gunakan skeleton shimmer dan class `.btn--loading` secara konsisten di semua aksi async; pertahankan token animasi di `tokens.css` (`--ease-smooth`, `--dur-fast`, `--dur-base`).
+- **Teks UI:** Jangan menampilkan teks teknis internal seperti `"(tersinkron dengan Supabase)"` di subtitle atau footer halaman pengguna/HR.
+- **Ekspor `.xls`:** Di `ApprovalsPage.jsx`, format ekspor Excel (`Ekspor .xls`) mengikuti template laporan harian perusahaan (`PAGI`, `MID`, `SORE`, `PAGI-SORE` berlatar `#FFC000`, `CUTI`, `OFF`, dll.). Jangan ubah struktur kolom/warnanya tanpa izin user.
+
+---
+
+## 6. Alur Perubahan Database Supabase
+
+1. Setiap perubahan skema/seed harus ditulis di dua tempat:
+   - File migrasi baru di `supabase/migrations/YYYYMMDD_<nama_singkat>.sql` (idempoten, aman dijalankan di DB produksi yang sudah berisi data).
+   - Disinkronkan ke `supabase/schema.sql` agar setup proyek baru tetap lengkap dalam satu kali eksekusi.
+2. Ingat: kode lokal yang terhubung ke Supabase live akan membaca tabel live (`offices`, `office_shifts`, dll.). Pastikan migrasi SQL sudah dijalankan di Supabase SQL Editor saat mengetes fitur yang bergantung pada tabel/kolom/RPC baru.
+
+---
+
+## 7. Checklist Sebelum Commit & Deploy
+
+1. Pastikan `npm run build` berjalan sukses (`exit code 0`).
+2. Pastikan tidak ada file `.env.local` atau rahasia yang ikut ter-stage di `git status`.
+3. Ingat bahwa `https://absensi-psi-nine.vercel.app` hanya memantau branch Git yang sudah di-push; saat mengetes perubahan lokal sebelum push, gunakan URL `localhost` dari `npm run dev` (bukan link QR Vercel).
+4. Perbarui `AGENTS.md` jika menambah kantor, shift, tabel Supabase, atau aturan bisnis baru.
