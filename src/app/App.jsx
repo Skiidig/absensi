@@ -36,14 +36,12 @@ import ApprovalsPage from '../features/approvals/ApprovalsPage.jsx';
 import AbsenPage from '../features/absen/AbsenPage.jsx';
 import { OFFICE_LIST, formatTimeHHMM } from '../features/absen/shiftConfig.js';
 import LoginPage from '../features/auth/LoginPage.jsx';
-import SupabaseTestPage from '../features/supabaseTest/SupabaseTestPage.jsx';
 
 function getStandaloneRoute(
   pathname = typeof window !== 'undefined' ? window.location.pathname : '/'
 ) {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   if (normalized === '/absen') return 'absen';
-  if (normalized === '/test-supabase') return 'supabase-test';
   return null;
 }
 
@@ -523,17 +521,6 @@ export default function App() {
       showToast(err?.message || 'Gagal memperbarui status pengajuan.');
     }
   };
-
-  if (standaloneRoute === 'supabase-test') {
-    return (
-      <SupabaseTestPage
-        onOpenDashboard={() => {
-          navigateToPath('/');
-          setActivePage('dashboard');
-        }}
-      />
-    );
-  }
 
   if (!isSupabaseConfigured) {
     return (

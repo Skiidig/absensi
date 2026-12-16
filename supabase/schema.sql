@@ -127,15 +127,14 @@ create table if not exists public.leave_requests (
 );
 
 -- Index foreign key & query utama
-create index if not exists idx_office_shifts_office_id on public.office_shifts (office_id);
 create index if not exists idx_employees_office_id on public.employees (office_id);
 create index if not exists idx_employees_name_lower on public.employees (lower(name));
-create index if not exists idx_user_profiles_employee_id on public.user_profiles (employee_id);
 create index if not exists idx_attendance_date on public.attendance_records (attendance_date desc);
-create index if not exists idx_attendance_emp_date on public.attendance_records (employee_id, attendance_date);
+create index if not exists idx_attendance_records_office_id on public.attendance_records (office_id);
 create index if not exists idx_leave_requests_employee_id on public.leave_requests (employee_id);
 create index if not exists idx_leave_requests_status on public.leave_requests (status);
 create index if not exists idx_leave_requests_dates on public.leave_requests (start_date, end_date);
+create index if not exists idx_leave_requests_decided_by on public.leave_requests (decided_by);
 
 -- Trigger updated_at
 create or replace function public.set_updated_at()
@@ -407,6 +406,12 @@ create index if not exists idx_device_requests_employee
 
 create index if not exists idx_device_requests_status
   on public.device_change_requests (status, created_at desc);
+
+create index if not exists idx_device_change_requests_conflict_employee_id
+  on public.device_change_requests (conflict_employee_id);
+
+create index if not exists idx_device_change_requests_decided_by
+  on public.device_change_requests (decided_by);
 
 drop policy if exists "device_requests_select_own_or_manager" on public.device_change_requests;
 create policy "device_requests_select_own_or_manager"

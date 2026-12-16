@@ -45,7 +45,7 @@ Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dap
 ├── README.md                        # Panduan setup & alur kerja developer
 ├── .editorconfig                    # Standar indentasi & line ending lintas editor
 ├── .env.example                     # Template variabel env Vite/Supabase (tanpa rahasia)
-├── vercel.json                      # SPA rewrite semua route ke /index.html
+├── vercel.json                      # SPA rewrite (/index.html) & HTTP security headers
 ├── vite.config.js                   # Konfigurasi Vite + @vitejs/plugin-react
 ├── src/
 │   ├── main.jsx                     # Entry point React + import tokens.css & global.css
@@ -58,7 +58,7 @@ Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dap
 │   │   └── attendanceService.js     # Logika kalender periode, status matriks, helper tanggal
 │   ├── components/
 │   │   ├── common/                  # Icons.jsx, Modal.jsx, StatusBadge.jsx
-│   │   └── layout/                  # AppShell.jsx, Topbar.jsx (Sidebar.jsx legacy tdk dipakai di shell)
+│   │   └── layout/                  # AppShell.jsx, Topbar.jsx
 │   ├── features/
 │   │   ├── absen/
 │   │   │   ├── AbsenPage.jsx        # Halaman scan QR (/absen): check-in, check-out, GPS, device lock
@@ -78,15 +78,12 @@ Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dap
 │   │   │   ├── AttendanceMatrix.jsx # Matriks rekap desktop + Daily Feed & Date Strip mobile
 │   │   │   ├── AttendanceRecordModal.jsx # Pencatatan/edit absensi manual oleh HR
 │   │   │   ├── EmployeeActivity.jsx # Panel Aktivitas Karyawan (scrollable > 6 item di desktop)
-│   │   │   ├── FutureEvents.jsx     # Panel "Status Cuti & Izin" (scrollable > 6 item di desktop)
-│   │   │   └── PeopleGuide.jsx      # Komponen panduan tim
-│   │   ├── employees/
-│   │   │   ├── EmployeePage.jsx     # Direktori karyawan (desktop lengkap, mobile 2 kolom)
-│   │   │   ├── EmployeeProfile.jsx  # Detail profil karyawan & riwayat absensi
-│   │   │   ├── EmployeeFormModal.jsx # Tambah/edit karyawan (+ pembuatan akun Auth)
-│   │   │   └── LeaveRequestModal.jsx # Form ajukan cuti / izin sakit
-│   │   └── supabaseTest/
-│   │       └── SupabaseTestPage.jsx # Halaman diagnosa koneksi Supabase (/test-supabase)
+│   │   │   └── FutureEvents.jsx     # Panel "Status Cuti & Izin" (scrollable > 6 item di desktop)
+│   │   └── employees/
+│   │       ├── EmployeePage.jsx     # Direktori karyawan (desktop lengkap, mobile 2 kolom)
+│   │       ├── EmployeeProfile.jsx  # Detail profil karyawan & riwayat absensi
+│   │       ├── EmployeeFormModal.jsx # Tambah/edit karyawan (+ pembuatan akun Auth)
+│   │       └── LeaveRequestModal.jsx # Form ajukan cuti / izin sakit
 │   └── styles/
 │       ├── tokens.css               # Design tokens (warna, radius, shadow, durasi transisi)
 │       └── global.css               # Styling global aplikasi, modal, tabel, /absen, skeleton loading
@@ -106,7 +103,6 @@ Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dap
   - `'manager'`: akses penuh (`Dashboard`, `Karyawan`, `Persetujuan`, `Lokasi Kantor`, `Ekspor .xls`).
   - `'employee'`: akses `Dashboard` karyawan (`EmployeeDashboardPage`) dan `Profil Saya` (`EmployeeProfile`).
 - `/absen?office=<id>` atau `/absen?kantor=<id>` — Halaman absensi QR karyawan (`AbsenPage.jsx`).
-- `/test-supabase` — Halaman verifikasi koneksi & skema Supabase (`SupabaseTestPage.jsx`).
 
 ---
 
@@ -120,7 +116,7 @@ Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dap
 5. `ks-square` (**KS Square**): `pagi` (`08:00–16:00`), `sore` (`15:00–22:00`), `pagi-sore` (`08:00–22:00`).
 6. `semat` (**Semat**): `pagi` (`08:00–16:00`), `mid` (`10:00–18:00`), `sore` (`15:00–22:00`), `pagi-sore` (`08:00–22:00`).
 
-> **Penting:** `getShiftsForOffice(officeId, dbShifts)` di `src/features/absen/shiftConfig.js` selalu memprioritaskan data `public.office_shifts` dari Supabase bila tersedia. Jika menambah/mengubah shift di kode, **wajib** memperbarui `supabase/schema.sql` dan menambahkan skrip migrasi di `supabase/migrations/` agar Supabase ikut sinkron. (Catatan: `docs/ABSENSI_CHECKIN_CHECKOUT.md` adalah spesifikasi awal lama sebelum penambahan shift `pagi-sore` pada `tanah-lot-1` dan fitur keamanan lanjutan.)
+> **Penting:** `getShiftsForOffice(officeId, dbShifts)` di `src/features/absen/shiftConfig.js` selalu memprioritaskan data `public.office_shifts` dari Supabase bila tersedia. Jika menambah/mengubah shift di kode, **wajib** memperbarui `supabase/schema.sql` dan menambahkan skrip migrasi di `supabase/migrations/` agar Supabase ikut sinkron.
 
 ### B. Aturan Jendela Check-in & Check-out (`shiftConfig.js` & `AbsenPage.jsx`)
 - **Check-in (`CHECKIN_OPEN_BEFORE_MINUTES = 60`, `CHECKIN_CLOSE_AFTER_MINUTES = 60`):**
@@ -142,6 +138,7 @@ Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dap
 - Jika akun dibuka di perangkat lain, atau perangkat tersebut sudah terdaftar ke akun karyawan lain (`mismatch` / `device_conflict`), akses absen diblokir (`renderDeviceBlockedStage`) dan karyawan hanya bisa mengajukan izin ganti perangkat ke `public.device_change_requests`.
 - Manajer/HR meninjau, menyetujui, atau menolak permintaan izin perangkat di halaman **Persetujuan** (`ApprovalsPage.jsx` & `ApprovalDetailModal.jsx`), tergabung bersama persetujuan cuti/izin.
 - **Aturan pesan keamanan:** Jangan pernah menampilkan tips atau kalimat di UI yang membocorkan celah atau cara mengakali sistem (mis. menyarankan incognito/clear storage).
+- **Keamanan HTTP & Edge Function:** `vercel.json` menerapkan header keamanan (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` dengan `geolocation=(self)`, `Strict-Transport-Security`, dan `Content-Security-Policy-Report-Only`). Edge Function `create-employee-account` membatasi CORS hanya ke origin produksi/preview Vercel proyek ini dan `localhost` (bukan `*`) serta mewajibkan `verify_jwt: true` dan `role = 'manager'`.
 
 ### E. Keputusan UI/UX yang Sudah Final
 - **Layout navigasi:** Hanya memakai navigasi atas (`Topbar.jsx`); jangan mengembalikan sidebar kiri. Pada mobile, topbar tetap sticky menempel ke tepi atas.

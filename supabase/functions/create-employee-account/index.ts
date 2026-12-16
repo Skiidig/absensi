@@ -1,13 +1,29 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+const DEFAULT_ALLOWED_ORIGIN = 'https://absensi-psi-nine.vercel.app';
+const ALLOWED_ORIGIN_PATTERNS = [
+  /^https:\/\/absensi-psi-nine\.vercel\.app$/,
+  /^https:\/\/absensi-[a-z0-9-]+-romeroyoga005-5874s-projects\.vercel\.app$/,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+];
 
-function jsonResponse(body: Record<string, unknown>, status = 200) {
+function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('Origin') ?? '';
+  const isAllowed = ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(origin));
+  return {
+    'Access-Control-Allow-Origin': isAllowed ? origin : DEFAULT_ALLOWED_ORIGIN,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+}
+
+function jsonResponse(
+  body: Record<string, unknown>,
+  status = 200,
+  corsHeaders: Record<string, string>
+) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -28,18 +44,20 @@ function computeInitials(name: unknown): string {
 }
 
 Deno.serve(async (req: Request) => {
+  const corsHeaders = getCorsHeaders(req);
+
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
 
   if (req.method !== 'POST') {
-    return jsonResponse({ error: 'Metode request harus POST.' }, 405);
+    return jsonResponse({ error: 'Metode request harus POST.' }, 405, corsHeaders);
   }
 
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
-      return jsonResponse({ error: 'Sesi login tidak ditemukan.' }, 401);
+      return jsonResponse({ error: 'Sesi login tidak ditemukan.' }, 401, corsHeaders);
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -49,7 +67,8 @@ Deno.serve(async (req: Request) => {
     if (!supabaseUrl || !supabaseAnonKey || !serviceRoleKey) {
       return jsonResponse(
         { error: 'Konfigurasi server Supabase Edge Function belum lengkap.' },
-        500
+        500,
+        corsHeaders
       );
     }
 
@@ -69,7 +88,11 @@ Deno.serve(async (req: Request) => {
     } = await supabaseUser.auth.getUser();
 
     if (userError || !user) {
-      return jsonResponse({ error: 'Sesi login tidak valid atau kedaluwarsa.' }, 401);
+      return jsonResponse(
+        { error: 'Sesi login tidak valid atau kedaluwarsa.' },
+        401,
+        corsHeaders
+      );
     }
 
     const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
@@ -86,19 +109,20 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
 
     if (callerError) {
-      return jsonResponse({ error: callerError.message }, 500);
+      return jsonResponse({ error: callerError.message }, 500, corsHeaders);
     }
 
     if (callerProfile?.role !== 'manager') {
       return jsonResponse(
         { error: 'Hanya Manajer/HR yang dapat membuat akun karyawan.' },
-        403
+        403,
+        corsHeaders
       );
     }
 
     const rawBody = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!rawBody || typeof rawBody !== 'object') {
-      return jsonResponse({ error: 'Data permintaan tidak valid.' }, 400);
+      return jsonResponse({ error: 'Data permintaan tidak valid.' }, 400, corsHeaders);
     }
 
     const body = rawBody;
@@ -120,13 +144,13 @@ Deno.serve(async (req: Request) => {
     const accountRole = body.accountRole === 'manager' ? 'manager' : 'employee';
 
     if (!name) {
-      return jsonResponse({ error: 'Nama lengkap karyawan wajib diisi.' }, 400);
+      return jsonResponse({ error: 'Nama lengkap karyawan wajib diisi.' }, 400, corsHeaders);
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return jsonResponse({ error: 'Format email tidak valid.' }, 400);
+      return jsonResponse({ error: 'Format email tidak valid.' }, 400, corsHeaders);
     }
     if (password.length < 6) {
-      return jsonResponse({ error: 'Password awal minimal 6 karakter.' }, 400);
+      return jsonResponse({ error: 'Password awal minimal 6 karakter.' }, 400, corsHeaders);
     }
 
     const { data: authData, error: createAuthError } =
@@ -139,7 +163,8 @@ Deno.serve(async (req: Request) => {
     if (createAuthError || !authData?.user) {
       return jsonResponse(
         { error: createAuthError?.message || 'Gagal membuat akun login di Supabase Auth.' },
-        400
+        400,
+        corsHeaders
       );
     }
 
@@ -171,7 +196,8 @@ Deno.serve(async (req: Request) => {
       }
       return jsonResponse(
         { error: empError?.message || 'Gagal menyimpan data karyawan ke database.' },
-        400
+        400,
+        corsHeaders
       );
     }
 
@@ -195,7 +221,8 @@ Deno.serve(async (req: Request) => {
       }
       return jsonResponse(
         { error: profileError.message || 'Gagal menyimpan role akun karyawan.' },
-        400
+        400,
+        corsHeaders
       );
     }
 
@@ -208,12 +235,14 @@ Deno.serve(async (req: Request) => {
           role: accountRole,
         },
       },
-      200
+      200,
+      corsHeaders
     );
   } catch (err) {
     return jsonResponse(
       { error: err instanceof Error ? err.message : 'Terjadi kesalahan pada server.' },
-      500
+      500,
+      corsHeaders
     );
   }
 });
