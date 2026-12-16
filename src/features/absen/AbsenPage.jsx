@@ -143,7 +143,6 @@ export default function AbsenPage({
         (item) =>
           item.date === todayIso &&
           item.employeeId === currentEmployee.id &&
-          item.status === 'Hadir' &&
           Boolean(item.checkInTime)
       )
     : null;
@@ -175,20 +174,6 @@ export default function AbsenPage({
       return undefined;
     }
 
-    if (
-      currentEmployee.trustedDeviceId &&
-      currentEmployee.trustedDeviceId === deviceId
-    ) {
-      setDeviceState({
-        status: 'trusted',
-        trustedDeviceLabel: currentEmployee.trustedDeviceLabel || deviceLabel,
-        conflictEmployeeId: null,
-        conflictEmployeeName: '',
-        errorMessage: '',
-      });
-      return undefined;
-    }
-
     let active = true;
     setDeviceState((prev) => ({
       ...prev,
@@ -200,11 +185,11 @@ export default function AbsenPage({
       .then((res) => {
         if (!active) return;
         setDeviceState({
-          status: res?.status || 'trusted',
+          status: res?.status || 'error',
           trustedDeviceLabel: res?.trustedDeviceLabel || '',
           conflictEmployeeId: res?.conflictEmployeeId || null,
           conflictEmployeeName: res?.conflictEmployeeName || '',
-          errorMessage: '',
+          errorMessage: res ? '' : 'Verifikasi perangkat tidak tersedia.',
         });
       })
       .catch((err) => {
@@ -226,17 +211,61 @@ export default function AbsenPage({
     isLoading,
     session?.user?.id,
     currentEmployee?.id,
-    currentEmployee?.trustedDeviceId,
-    currentEmployee?.trustedDeviceLabel,
     deviceId,
     deviceLabel,
     onVerifyDevice,
   ]);
 
+  const refreshDeviceStateAfterServerError = async (err) => {
+    const code = err?.code;
+    if (code !== 'DEVICE_MISMATCH' && code !== 'DEVICE_CONFLICT') return;
+    try {
+      const res = await onVerifyDevice?.({ deviceId, deviceLabel });
+      if (!res) return;
+      setDeviceState({
+        status: res.status || 'mismatch',
+        trustedDeviceLabel: res.trustedDeviceLabel || '',
+        conflictEmployeeId: res.conflictEmployeeId || null,
+        conflictEmployeeName: res.conflictEmployeeName || '',
+        errorMessage: '',
+      });
+    } catch (verifyErr) {
+      setDeviceState({
+        status: 'mismatch',
+        trustedDeviceLabel: currentEmployee?.trustedDeviceLabel || '',
+        conflictEmployeeId: null,
+        conflictEmployeeName: '',
+        errorMessage: verifyErr?.message || '',
+      });
+    }
+  };
+
+  const handleRetryDeviceVerification = async () => {
+    if (!onVerifyDevice) return;
+    setDeviceState((prev) => ({ ...prev, status: 'checking', errorMessage: '' }));
+    try {
+      const res = await onVerifyDevice({ deviceId, deviceLabel });
+      setDeviceState({
+        status: res?.status || 'error',
+        trustedDeviceLabel: res?.trustedDeviceLabel || '',
+        conflictEmployeeId: res?.conflictEmployeeId || null,
+        conflictEmployeeName: res?.conflictEmployeeName || '',
+        errorMessage: res ? '' : 'Verifikasi perangkat tidak tersedia.',
+      });
+    } catch (err) {
+      setDeviceState({
+        status: 'error',
+        trustedDeviceLabel: '',
+        conflictEmployeeId: null,
+        conflictEmployeeName: '',
+        errorMessage:
+          err?.message || 'Gagal memverifikasi perangkat. Periksa koneksi lalu coba lagi.',
+      });
+    }
+  };
+
   const isDeviceBlocked =
-    deviceState.status === 'mismatch' ||
-    deviceState.status === 'device_conflict' ||
-    deviceState.status === 'error';
+    deviceState.status === 'mismatch' || deviceState.status === 'device_conflict';
 
   useEffect(() => {
     if (
@@ -306,6 +335,7 @@ export default function AbsenPage({
       return;
     }
 
+    let coordsForSubmit = geoState.coords;
     if (isGeofenceRequired) {
       const latestGeo =
         geoState.status === 'inside' && geoState.coords ? geoState : await checkOfficeLocation();
@@ -315,6 +345,7 @@ export default function AbsenPage({
         );
         return;
       }
+      coordsForSubmit = latestGeo.coords || geoState.coords;
     }
 
     if (isDeviceBlocked) {
@@ -334,10 +365,11 @@ export default function AbsenPage({
         officeName: office.name,
         shiftCode: selectedShift.code,
         shiftLabel: selectedShift.label,
-        coords: geoState.coords,
+        coords: coordsForSubmit,
         deviceId,
       });
     } catch (err) {
+      await refreshDeviceStateAfterServerError(err);
       setActionError(err?.message || 'Gagal mencatat check-in.');
     } finally {
       setSubmittingAction(false);
@@ -373,6 +405,7 @@ export default function AbsenPage({
       return;
     }
 
+    let coordsForSubmit = geoState.coords;
     if (isGeofenceRequired) {
       const latestGeo =
         geoState.status === 'inside' && geoState.coords ? geoState : await checkOfficeLocation();
@@ -382,6 +415,7 @@ export default function AbsenPage({
         );
         return;
       }
+      coordsForSubmit = latestGeo.coords || geoState.coords;
     }
 
     setSubmittingAction(true);
@@ -393,10 +427,12 @@ export default function AbsenPage({
         date: todayRecord.date,
         officeId: office.id,
         officeName: office.name,
-        coords: geoState.coords,
+        shiftCode: todayRecord.shiftId || '',
+        coords: coordsForSubmit,
         deviceId,
       });
     } catch (err) {
+      await refreshDeviceStateAfterServerError(err);
       setActionError(err?.message || 'Gagal mencatat check-out.');
     } finally {
       setSubmittingAction(false);
@@ -545,16 +581,12 @@ export default function AbsenPage({
         <div className="absen-error-banner" role="alert">
           <div>
             <h2>
-              {deviceState.status === 'error'
-                ? 'Verifikasi Perangkat Gagal'
-                : isConflict
-                  ? 'Peringatan: Perangkat Sudah Terdaftar'
-                  : 'Peringatan: Perangkat Baru Terdeteksi'}
+              {isConflict
+                ? 'Peringatan: Perangkat Sudah Terdaftar'
+                : 'Peringatan: Perangkat Baru Terdeteksi'}
             </h2>
             <p>
-              {deviceState.status === 'error' ? (
-                deviceState.errorMessage
-              ) : isConflict ? (
+              {isConflict ? (
                 <>
                   Perangkat ini (<strong>{deviceLabel}</strong>) sudah terdaftar untuk akun{' '}
                   <strong>{deviceState.conflictEmployeeName}</strong>. Anda tidak bisa menggunakan
@@ -587,7 +619,7 @@ export default function AbsenPage({
           </div>
         </div>
 
-        {deviceState.status === 'error' ? null : isPendingApproval ? (
+        {isPendingApproval ? (
           <div className="absen-summary-box">
             <div className="absen-stage-header" style={{ marginBottom: '4px' }}>
               <strong style={{ fontSize: '14px', color: 'var(--text-primary)' }}>
@@ -647,6 +679,44 @@ export default function AbsenPage({
       </div>
     );
   };
+
+  const renderDeviceErrorStage = () => (
+    <div className="absen-stage">
+      <div className="absen-error-banner" role="alert">
+        <div>
+          <h2>Verifikasi Perangkat Gagal</h2>
+          <p>
+            {deviceState.errorMessage ||
+              'Gagal memverifikasi perangkat. Periksa koneksi internet lalu coba lagi.'}
+          </p>
+        </div>
+      </div>
+
+      <div className="absen-summary-box">
+        <div className="absen-summary-row">
+          <span>Nama Karyawan</span>
+          <strong>{currentEmployee.name}</strong>
+        </div>
+        <div className="absen-summary-row">
+          <span>Perangkat Saat Ini</span>
+          <strong>{deviceLabel}</strong>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="btn btn-primary absen-submit-btn"
+        style={{ marginTop: '12px' }}
+        onClick={handleRetryDeviceVerification}
+      >
+        Coba Lagi
+      </button>
+
+      <p className="absen-device-note">
+        Jika kendala berlanjut, hubungi Manajer/HR untuk bantuan pengecekan perangkat.
+      </p>
+    </div>
+  );
 
   const renderUnlinkedAccount = () => (
     <div className="absen-stage">
@@ -896,7 +966,7 @@ export default function AbsenPage({
             <span className="absen-stage-eyebrow">Tahap Check-out</span>
             <h2 className="absen-stage-title">Anda Sudah Check-in</h2>
           </div>
-          <StatusBadge status="Hadir" text="Sudah Check-in" />
+          <StatusBadge status={todayRecord.status} text={todayRecord.status || 'Sudah Check-in'} />
         </div>
 
         <div className="absen-summary-box">
@@ -1095,15 +1165,17 @@ export default function AbsenPage({
               ? renderLoginPrompt()
               : !currentEmployee
                 ? renderUnlinkedAccount()
-                : isDeviceBlocked
-                  ? renderDeviceBlockedStage()
-                  : isDifferentOfficeToday
-                    ? renderOfficeMismatchError()
-                    : todayRecord && todayRecord.checkOutTime
-                      ? renderCompletedStage()
-                      : todayRecord
-                        ? renderCheckoutStage()
-                        : renderCheckInForm()}
+                : deviceState.status === 'error'
+                  ? renderDeviceErrorStage()
+                  : isDeviceBlocked
+                    ? renderDeviceBlockedStage()
+                    : isDifferentOfficeToday
+                      ? renderOfficeMismatchError()
+                      : todayRecord && todayRecord.checkOutTime
+                        ? renderCompletedStage()
+                        : todayRecord
+                          ? renderCheckoutStage()
+                          : renderCheckInForm()}
 
         {!isLoading && deviceState.status !== 'checking' && (
           <footer className="absen-footer">

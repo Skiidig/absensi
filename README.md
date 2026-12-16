@@ -49,8 +49,12 @@ Aplikasi manajemen absensi karyawan berbasis **React 19 + Vite 6 + Supabase** (A
 
 3. **Siapkan Database Supabase:**
    - **Untuk proyek Supabase baru:** buka **SQL Editor**, lalu jalankan seluruh isi [`supabase/schema.sql`](./supabase/schema.sql).
-   - **Untuk proyek Supabase yang sudah berjalan:** jalankan file migrasi yang belum diterapkan di folder [`supabase/migrations/`](./supabase/migrations).
+   - **Untuk proyek Supabase yang sudah berjalan:** jalankan file migrasi yang belum diterapkan di folder [`supabase/migrations/`](./supabase/migrations) sesuai urutan tanggal. Untuk hardening keamanan, urutannya: `20261217_security_hardening_p0.sql` lalu `20261218_transactions_p1.sql`.
    - Tambahkan akun Manajer/HR dan profil awal mengikuti panduan di [`docs/SUPABASE_SETUP.md`](./docs/SUPABASE_SETUP.md) dan [`docs/PANDUAN_TAMBAH_AKUN_DAN_ROLE.md`](./docs/PANDUAN_TAMBAH_AKUN_DAN_ROLE.md).
+
+   > **Wajib setelah hardening:**
+   > 1. Isi **koordinat & radius keenam cabang** melalui menu **Persetujuan HR → Lokasi Kantor**. Geofence bersifat *fail-closed*: sebelum koordinat/radius diisi, check-in/check-out QR akan ditolak.
+   > 2. Set secret **`ALLOWED_ORIGINS`** di Supabase Edge Function `create-employee-account` (daftar origin dipisah koma, contoh `https://domain-produksi.vercel.app,http://localhost:5173`), lalu **redeploy** function tersebut. Tanpa secret ini seluruh request ke Edge Function ditolak (403).
 
 4. **Jalankan server pengembangan lokal:**
    ```bash

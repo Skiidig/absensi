@@ -16,6 +16,7 @@ export default function EmployeeFormModal({
   isOpen,
   onClose,
   employee = null,
+  offices = [],
   onSaveEmployee,
 }) {
   const isEditing = Boolean(employee);
@@ -37,6 +38,7 @@ export default function EmployeeFormModal({
   const [usedLeave, setUsedLeave] = useState(
     employee ? String(employee.usedLeave ?? 0) : '0'
   );
+  const [officeId, setOfficeId] = useState(employee?.officeId || '');
 
   const [createAccount, setCreateAccount] = useState(false);
   const [accountPassword, setAccountPassword] = useState('');
@@ -77,8 +79,14 @@ export default function EmployeeFormModal({
     }
 
     if (!isEditing && createAccount) {
-      if (!accountPassword || accountPassword.length < 6) {
-        nextErrors.accountPassword = 'Password awal minimal 6 karakter.';
+      if (
+        !accountPassword ||
+        accountPassword.length < 8 ||
+        !/[A-Za-z]/.test(accountPassword) ||
+        !/[0-9]/.test(accountPassword)
+      ) {
+        nextErrors.accountPassword =
+          'Password awal minimal 8 karakter dan harus mengandung huruf serta angka.';
       }
       if (accountRole !== 'employee' && accountRole !== 'manager') {
         nextErrors.accountRole = 'Pilih role akun yang valid.';
@@ -109,6 +117,7 @@ export default function EmployeeFormModal({
       offWeekdays,
       leaveQuota: Math.max(0, Number(leaveQuota) || 0),
       usedLeave: Math.max(0, Number(usedLeave) || 0),
+      officeId: officeId || null,
     };
 
     if (!isEditing && createAccount) {
@@ -250,6 +259,22 @@ export default function EmployeeFormModal({
         </div>
 
         <div className="form-field">
+          <label htmlFor="emp-office">Kantor Penempatan (Opsional)</label>
+          <select
+            id="emp-office"
+            value={officeId}
+            onChange={(e) => setOfficeId(e.target.value)}
+          >
+            <option value="">Belum ditentukan</option>
+            {offices.map((office) => (
+              <option key={office.id} value={office.id}>
+                {office.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="form-field">
           <label>Hari Libur Mingguan (OFF)</label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
             {WEEKDAY_OPTIONS.map((day) => {
@@ -356,7 +381,7 @@ export default function EmployeeFormModal({
                       id="emp-account-password"
                       type={showPassword ? 'text' : 'password'}
                       autoComplete="new-password"
-                      placeholder="Minimal 6 karakter"
+                      placeholder="Min. 8 karakter, huruf & angka"
                       value={accountPassword}
                       onChange={(e) => {
                         setAccountPassword(e.target.value);

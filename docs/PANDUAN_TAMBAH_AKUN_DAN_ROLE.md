@@ -12,7 +12,8 @@ Setelah **1 kali deploy** Edge Function `create-employee-account`, Manajer/HR ti
 2. Klik **Deploy a new function** → pilih **Via Editor**.
 3. Isi nama function persis: **`create-employee-account`**.
 4. Salin seluruh isi file [`supabase/functions/create-employee-account/index.ts`](../supabase/functions/create-employee-account/index.ts), tempel ke editor, lalu klik **Deploy function**. *(Variabel `SUPABASE_URL`, `SUPABASE_ANON_KEY`, dan `SUPABASE_SERVICE_ROLE_KEY` sudah disediakan otomatis di server Supabase.)*
-5. Seterusnya, buka halaman **Persetujuan HR** → klik **+ Tambah Karyawan**, centang **Sekalian buat akun login untuk karyawan ini**, isi email, password awal, dan pilih role (`Karyawan` / `Manajer / HR`). Karyawan baru dapat langsung login dan scan QR `/absen`.
+5. Buka **Edge Functions → Manage secrets** (atau **Project Settings → Edge Functions → Secrets**), lalu tambahkan secret **`ALLOWED_ORIGINS`** berisi daftar origin yang diizinkan, dipisahkan koma tanpa garis miring di akhir. Contoh: `https://domain-produksi.vercel.app,http://localhost:5173`. Request dari origin di luar daftar akan ditolak (403), dan jika secret ini kosong semua request ditolak.
+6. Seterusnya, buka halaman **Persetujuan HR** → klik **+ Tambah Karyawan**, centang **Sekalian buat akun login untuk karyawan ini**, isi email, password awal (minimal 8 karakter, kombinasi huruf dan angka), dan pilih role (`Karyawan` / `Manajer / HR`). Karyawan baru dapat langsung login dan scan QR `/absen`.
 
 > **Catatan:** Jika ingin membuat atau mengubah role akun secara manual lewat SQL Editor, ikuti langkah-langkah di bawah ini.
 

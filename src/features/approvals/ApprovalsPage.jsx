@@ -60,17 +60,16 @@ function escapeHtml(value) {
 }
 
 function resolveExportCell(employee, day, requests, attendanceRecords) {
-  const normalizedName = String(employee.name || '').trim().toLowerCase();
-
   const record = attendanceRecords.find(
-    (item) =>
-      item.date === day.iso &&
-      (item.employeeId === employee.id ||
-        (normalizedName &&
-          String(item.employeeName || '').trim().toLowerCase() === normalizedName))
+    (item) => item.date === day.iso && item.employeeId === employee.id
   );
 
   if (record) {
+    if (record.status === 'Cuti') return { text: 'CUTI', bg: '#F8CBAD', color: '#000000', metric: 'cuti' };
+    if (record.status === 'Sakit') return { text: 'SAKIT', bg: '#BED7EE', color: '#000000', metric: 'sakit' };
+    if (record.status === 'Izin') return { text: 'IJIN', bg: '#BED7EE', color: '#000000', metric: 'ijin' };
+    if (record.status === 'Tidak Hadir') return { text: 'ALPHA', bg: '#FF0000', color: '#000000', metric: null };
+
     const rawShift = String(record.shiftId || record.shiftLabel || '').trim().toLowerCase();
     if (rawShift) {
       if (rawShift === 'pagi-sore' || (rawShift.includes('pagi') && rawShift.includes('sore'))) {
@@ -87,12 +86,11 @@ function resolveExportCell(employee, day, requests, attendanceRecords) {
       }
     }
 
-    if (record.status === 'Cuti') return { text: 'CUTI', bg: '#F8CBAD', color: '#000000', metric: 'cuti' };
-    if (record.status === 'Sakit') return { text: 'SAKIT', bg: '#BED7EE', color: '#000000', metric: 'sakit' };
-    if (record.status === 'Izin') return { text: 'IJIN', bg: '#BED7EE', color: '#000000', metric: 'ijin' };
-    if (record.status === 'Tidak Hadir') return { text: 'ALPHA', bg: '#FF0000', color: '#000000', metric: null };
+    if (record.status === 'Terlambat') {
+      // Tetap dihitung sebagai kehadiran masuk (subtotal MASUK).
+      return { text: 'TERLAMBAT', bg: '#FFF2CC', color: '#000000', metric: 'terlambat' };
+    }
     if (record.status === 'Hadir') return { text: 'HADIR', bg: '#E2EFDA', color: '#000000', metric: null };
-    if (record.status === 'Terlambat') return { text: 'TERLAMBAT', bg: '#FFF2CC', color: '#000000', metric: null };
   }
 
   const approvedReq = requests.find(
@@ -100,9 +98,7 @@ function resolveExportCell(employee, day, requests, attendanceRecords) {
       req.status === 'Disetujui' &&
       day.iso >= req.startDate &&
       day.iso <= req.endDate &&
-      (req.employeeId === employee.id ||
-        (normalizedName &&
-          String(req.employeeName || '').trim().toLowerCase() === normalizedName))
+      req.employeeId === employee.id
   );
 
   if (approvedReq) {
@@ -160,6 +156,7 @@ function buildExcelHtml(days, employees, requests, attendanceRecords) {
       sakit: 0,
       cuti: 0,
       off: 0,
+      terlambat: 0,
     };
 
     if (hasEmployees) {
@@ -172,7 +169,7 @@ function buildExcelHtml(days, employees, requests, attendanceRecords) {
     }
 
     const lembur = counts.pagiSore;
-    const masuk = counts.pagi + counts.mid + counts.sore + counts.pagiSore;
+    const masuk = counts.pagi + counts.mid + counts.sore + counts.pagiSore + counts.terlambat;
     const total = masuk + lembur;
 
     return {
@@ -249,7 +246,11 @@ function buildExcelHtml(days, employees, requests, attendanceRecords) {
         numCell(summary.cuti, '#F7CAAC', `=COUNTIF(${range},"CUTI")`) +
         numCell(summary.off, '#FF0000', `=COUNTIF(${range},"OFF")`) +
         numCell(summary.lembur, '#C5E0B3', `=${pagiSoreCol}${rowNum}`) +
-        numCell(summary.masuk, '#C5E0B3', `=SUM(${pagiCol}${rowNum}:${pagiSoreCol}${rowNum})`) +
+        numCell(
+          summary.masuk,
+          '#C5E0B3',
+          `=SUM(${pagiCol}${rowNum}:${pagiSoreCol}${rowNum})+COUNTIF(${range},"TERLAMBAT")`
+        ) +
         numCell(summary.total, '#C5E0B3', `=${masukCol}${rowNum}+${lemburCol}${rowNum}`)
       );
     }
@@ -436,24 +437,16 @@ export default function ApprovalsPage({
   const handleExportXls = () => {
     const employeeMap = new Map();
     employees.forEach((emp) => {
-      const key = emp.id || String(emp.name || '').trim().toLowerCase();
-      if (key) employeeMap.set(key, emp);
+      if (emp.id) employeeMap.set(emp.id, emp);
     });
 
     requests.forEach((req) => {
-      const normalizedReqName = String(req.employeeName || '').trim().toLowerCase();
-      const exists = Array.from(employeeMap.values()).some(
-        (emp) =>
-          emp.id === req.employeeId ||
-          (normalizedReqName && String(emp.name || '').trim().toLowerCase() === normalizedReqName)
-      );
-      if (!exists && req.employeeName) {
-        employeeMap.set(req.employeeId || normalizedReqName, {
-          id: req.employeeId || normalizedReqName,
-          name: req.employeeName,
-          offWeekdays: [],
-        });
-      }
+      if (!req.employeeId || employeeMap.has(req.employeeId) || !req.employeeName) return;
+      employeeMap.set(req.employeeId, {
+        id: req.employeeId,
+        name: req.employeeName,
+        offWeekdays: [],
+      });
     });
 
     const exportEmployees = Array.from(employeeMap.values());
@@ -621,6 +614,7 @@ export default function ApprovalsPage({
           isOpen={isEmployeeFormOpen}
           onClose={() => setIsEmployeeFormOpen(false)}
           employee={null}
+          offices={offices}
           onSaveEmployee={handleEmployeeSave}
         />
       )}

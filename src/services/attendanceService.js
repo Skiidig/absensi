@@ -101,14 +101,9 @@ export function getEmployeeDayStatus(
 ) {
   const dateObj = parseIsoDate(dateIso);
   const weekday = dateObj.getDay();
-  const normalizedEmpName = String(employee.name || '').trim().toLowerCase();
 
   const record = attendanceRecords.find(
-    (item) =>
-      item.date === dateIso &&
-      (item.employeeId === employee.id ||
-        (normalizedEmpName &&
-          String(item.employeeName || '').trim().toLowerCase() === normalizedEmpName))
+    (item) => item.date === dateIso && item.employeeId === employee.id
   );
 
   if (record) {
@@ -122,7 +117,7 @@ export function getEmployeeDayStatus(
 
     if (record.status === 'Terlambat') {
       return {
-        code: 'pending',
+        code: 'late',
         label: 'Terlambat',
         detail: '',
       };
@@ -146,7 +141,7 @@ export function getEmployeeDayStatus(
 
     if (record.status === 'Tidak Hadir') {
       return {
-        code: 'sick',
+        code: 'absent',
         label: 'Tidak Hadir',
         detail: 'Dicatat',
       };
@@ -239,7 +234,7 @@ export function getMonthlySummary(
       todayIso
     );
 
-    if (status.code === 'present' || status.label === 'Terlambat') presentDays += 1;
+    if (status.code === 'present' || status.code === 'late') presentDays += 1;
     if (status.code === 'off') offDays += 1;
     if (
       status.code === 'leave' &&

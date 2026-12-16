@@ -929,6 +929,16 @@ p {
   background: #fef3c7;
 }
 
+.matrix-table td.matrix-td--late {
+  background: #fffbeb;
+  color: #b45309;
+  box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.35);
+}
+
+.matrix-table tbody tr:hover td.matrix-td--late {
+  background: #fef3c7;
+}
+
 .matrix-table td.matrix-td--sick {
   background: #fce7f3;
   color: #9d174d;
@@ -936,6 +946,16 @@ p {
 
 .matrix-table tbody tr:hover td.matrix-td--sick {
   background: #fbcfe8;
+}
+
+.matrix-table td.matrix-td--absent {
+  background: #fee2e2;
+  color: #991b1b;
+  box-shadow: inset 0 0 0 1px rgba(185, 28, 28, 0.25);
+}
+
+.matrix-table tbody tr:hover td.matrix-td--absent {
+  background: #fecaca;
 }
 
 .matrix-cell--present {
@@ -966,6 +986,18 @@ p {
   background: var(--status-pending-bg);
   color: var(--status-pending-text);
   border: 1px solid var(--status-pending-border);
+}
+
+.matrix-cell--late {
+  background: var(--status-pending-bg);
+  color: var(--status-pending-text);
+  border: 1px solid var(--status-pending-border);
+}
+
+.matrix-cell--absent {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
 }
 
 .matrix-cell--off {
@@ -1012,9 +1044,19 @@ p {
   border: 1.5px dashed #d97706;
 }
 
+.matrix-legend-swatch--late {
+  background: #fffbeb;
+  border: 1.5px dashed #d97706;
+}
+
 .matrix-legend-swatch--sick {
   background: #fce7f3;
   border-color: #f9a8d4;
+}
+
+.matrix-legend-swatch--absent {
+  background: #fee2e2;
+  border-color: #fca5a5;
 }
 
 .matrix-legend-swatch--not-yet {
@@ -1484,6 +1526,24 @@ p {
 
 .calendar-day--sick .calendar-day-num {
   color: #9d174d;
+}
+
+.calendar-day--late {
+  background: #fffbeb;
+  border: 1.5px dashed #d97706;
+}
+
+.calendar-day--late .calendar-day-num {
+  color: #b45309;
+}
+
+.calendar-day--absent {
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+}
+
+.calendar-day--absent .calendar-day-num {
+  color: #991b1b;
 }
 
 .calendar-mobile-detail {
@@ -2022,6 +2082,11 @@ p {
     border: 1px dashed #d97706;
   }
 
+  .matrix-mobile-stat--sick {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+
   .matrix-mobile-stat--empty {
     background: transparent;
     color: var(--text-muted);
@@ -2117,9 +2182,20 @@ p {
     border: 1px dashed #d97706;
   }
 
+  .matrix-mobile-badge--late {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px dashed #d97706;
+  }
+
   .matrix-mobile-badge--sick {
     background: #fce7f3;
     color: #9d174d;
+  }
+
+  .matrix-mobile-badge--absent {
+    background: #fee2e2;
+    color: #991b1b;
   }
 
   .matrix-mobile-badge--not-yet {

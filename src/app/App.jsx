@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AppShell from '../components/layout/AppShell.jsx';
 import { CheckCircleIcon } from '../components/common/Icons.jsx';
-import { countDurationDays, getTodayIso } from '../services/attendanceService.js';
 import {
   createDeviceChangeRequestInDb,
   createEmployeeWithAccountInDb,
@@ -34,7 +33,7 @@ import EmployeeProfile from '../features/employees/EmployeeProfile.jsx';
 import LeaveRequestModal from '../features/employees/LeaveRequestModal.jsx';
 import ApprovalsPage from '../features/approvals/ApprovalsPage.jsx';
 import AbsenPage from '../features/absen/AbsenPage.jsx';
-import { OFFICE_LIST, formatTimeHHMM } from '../features/absen/shiftConfig.js';
+import { OFFICE_LIST } from '../features/absen/shiftConfig.js';
 import LoginPage from '../features/auth/LoginPage.jsx';
 
 function getStandaloneRoute(
@@ -43,6 +42,22 @@ function getStandaloneRoute(
   const normalized = pathname.replace(/\/+$/, '') || '/';
   if (normalized === '/absen') return 'absen';
   return null;
+}
+
+function scopeEmployeeRows(profile, rows, field) {
+  if (profile?.role !== 'employee') return rows;
+  const ownId = profile.employeeId || null;
+  if (!ownId) return [];
+  return rows.filter((row) => row?.[field] === ownId);
+}
+
+function scopeEmployeeWorkspace(profile, data) {
+  return {
+    employees: scopeEmployeeRows(profile, data.employees, 'id'),
+    attendanceRecords: scopeEmployeeRows(profile, data.attendanceRecords, 'employeeId'),
+    requests: scopeEmployeeRows(profile, data.requests, 'employeeId'),
+    deviceRequests: scopeEmployeeRows(profile, data.deviceRequests, 'employeeId'),
+  };
 }
 
 export default function App() {
@@ -54,6 +69,7 @@ export default function App() {
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [authError, setAuthError] = useState('');
   const [userProfile, setUserProfile] = useState(null);
+  const userProfileRef = useRef(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileLoadedForUserId, setProfileLoadedForUserId] = useState(null);
   const [workspaceLoadedForUserId, setWorkspaceLoadedForUserId] = useState(null);
@@ -146,10 +162,16 @@ export default function App() {
         fetchDeviceChangeRequests(),
         fetchOfficesAndShifts(),
       ]);
-      setEmployees(dbEmployees);
-      setAttendanceRecords(dbAttendance);
-      setRequests(dbRequests);
-      setDeviceRequests(dbDeviceRequests);
+      const scoped = scopeEmployeeWorkspace(userProfileRef.current, {
+        employees: dbEmployees,
+        attendanceRecords: dbAttendance,
+        requests: dbRequests,
+        deviceRequests: dbDeviceRequests,
+      });
+      setEmployees(scoped.employees);
+      setAttendanceRecords(scoped.attendanceRecords);
+      setRequests(scoped.requests);
+      setDeviceRequests(scoped.deviceRequests);
       if (dbCatalog.offices.length > 0) setOffices(dbCatalog.offices);
       setOfficeShifts(dbCatalog.shifts);
     } catch (err) {
@@ -165,6 +187,7 @@ export default function App() {
   useEffect(() => {
     const userId = session?.user?.id || null;
     if (!isSupabaseConfigured || !userId) {
+      userProfileRef.current = null;
       setUserProfile(null);
       setEmployees([]);
       setAttendanceRecords([]);
@@ -183,6 +206,7 @@ export default function App() {
     fetchUserProfile(userId)
       .then((profile) => {
         if (!active) return;
+        userProfileRef.current = profile;
         setUserProfile(profile);
         setProfileLoadedForUserId(userId);
         if (profile) {
@@ -194,6 +218,7 @@ export default function App() {
       })
       .catch((err) => {
         if (!active) return;
+        userProfileRef.current = null;
         setProfileLoadedForUserId(userId);
         setWorkspaceLoadedForUserId(userId);
         setProfileLoading(false);
@@ -202,16 +227,36 @@ export default function App() {
 
     const unsubscribeRealtime = subscribeToWorkspaceChanges({
       onEmployeesChange: () => {
-        fetchEmployees().then(setEmployees).catch(() => {});
+        fetchEmployees()
+          .then((rows) =>
+            setEmployees(scopeEmployeeRows(userProfileRef.current, rows, 'id'))
+          )
+          .catch(() => {});
       },
       onAttendanceChange: () => {
-        fetchAttendanceRecords().then(setAttendanceRecords).catch(() => {});
+        fetchAttendanceRecords()
+          .then((rows) =>
+            setAttendanceRecords(
+              scopeEmployeeRows(userProfileRef.current, rows, 'employeeId')
+            )
+          )
+          .catch(() => {});
       },
       onRequestsChange: () => {
-        fetchLeaveRequests().then(setRequests).catch(() => {});
+        fetchLeaveRequests()
+          .then((rows) =>
+            setRequests(scopeEmployeeRows(userProfileRef.current, rows, 'employeeId'))
+          )
+          .catch(() => {});
       },
       onDeviceRequestsChange: () => {
-        fetchDeviceChangeRequests().then(setDeviceRequests).catch(() => {});
+        fetchDeviceChangeRequests()
+          .then((rows) =>
+            setDeviceRequests(
+              scopeEmployeeRows(userProfileRef.current, rows, 'employeeId')
+            )
+          )
+          .catch(() => {});
       },
     });
 
@@ -310,34 +355,11 @@ export default function App() {
     }
   };
 
-  const handleQrCheckIn = async ({
-    employeeId,
-    employeeName,
-    officeId,
-    officeName,
-    shiftCode,
-    shiftLabel,
-    coords,
-    deviceId,
-  }) => {
-    const todayIso = getTodayIso();
-    const checkInTime = formatTimeHHMM(new Date());
-
+  const handleQrCheckIn = async ({ officeId, shiftCode, coords, deviceId }) => {
     try {
       const saved = await recordQrCheckInToDb({
-        employeeId,
-        employeeName,
-        date: todayIso,
-        time: checkInTime,
-        checkInTime,
-        checkOutTime: null,
         officeId,
-        office: officeName,
         shiftId: shiftCode,
-        shiftLabel,
-        status: 'Hadir',
-        source: 'qr-absen',
-        note: '',
         coords,
         deviceId,
       });
@@ -354,22 +376,18 @@ export default function App() {
     }
   };
 
-  const handleQrCheckOut = async ({ employeeId, date, officeId, officeName, coords, deviceId }) => {
-    const checkOutTime = formatTimeHHMM(new Date());
+  const handleQrCheckOut = async ({ officeId, coords, deviceId }) => {
     try {
       const saved = await recordQrCheckOutToDb({
-        employeeId,
-        date,
         officeId,
-        officeName,
-        checkOutTime,
         coords,
         deviceId,
       });
 
       setAttendanceRecords((prev) =>
         prev.map((item) =>
-          item.id === saved.id || (item.employeeId === employeeId && item.date === date)
+          item.id === saved.id ||
+          (item.employeeId === saved.employeeId && item.date === saved.date)
             ? saved
             : item
         )
@@ -423,7 +441,6 @@ export default function App() {
           requestId,
           nextStatus,
           decisionNote,
-          decidedBy: session?.user?.id || null,
         });
 
       setDeviceRequests((prev) => prev.map((req) => (req.id === requestId ? updatedReq : req)));
@@ -448,7 +465,6 @@ export default function App() {
       showToast(`Izin perangkat diperbarui menjadi ${nextStatus}.`);
     } catch (err) {
       showToast(err?.message || 'Gagal memperbarui izin perangkat.');
-      throw err;
     }
   };
 
@@ -481,36 +497,20 @@ export default function App() {
   };
 
   const handleApprovalDecision = async (requestId, nextStatus, decisionNote) => {
-    const targetRequest = requests.find((req) => req.id === requestId);
-    if (!targetRequest) return;
-
-    const shouldAddLeave =
-      targetRequest.status === 'Menunggu' &&
-      nextStatus === 'Disetujui' &&
-      targetRequest.type === 'Cuti';
-    const approveLeaveDays = shouldAddLeave
-      ? countDurationDays(targetRequest.startDate, targetRequest.endDate)
-      : 0;
-    const targetEmployee = employees.find((emp) => emp.id === targetRequest.employeeId);
-
     try {
-      const updated = await decideLeaveRequestInDb({
+      const { request: updated, quotaDeductedDays } = await decideLeaveRequestInDb({
         requestId,
         nextStatus,
         decisionNote,
-        decidedBy: session?.user?.id || null,
-        approveLeaveDays,
-        employeeId: targetEmployee?.id || null,
-        currentUsedLeave: targetEmployee?.usedLeave || 0,
       });
 
       setRequests((prev) => prev.map((req) => (req.id === requestId ? updated : req)));
 
-      if (shouldAddLeave && targetEmployee) {
+      if (quotaDeductedDays > 0) {
         setEmployees((prev) =>
           prev.map((emp) =>
-            emp.id === targetEmployee.id
-              ? { ...emp, usedLeave: (Number(emp.usedLeave) || 0) + approveLeaveDays }
+            emp.id === updated.employeeId
+              ? { ...emp, usedLeave: (Number(emp.usedLeave) || 0) + quotaDeductedDays }
               : emp
           )
         );
@@ -778,6 +778,7 @@ export default function App() {
               {effectiveActivePage === 'employees' && (
                 <EmployeePage
                   employees={employees}
+                  offices={offices}
                   attendanceRecords={attendanceRecords}
                   requests={requests}
                   onSaveEmployee={handleSaveEmployee}

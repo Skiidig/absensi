@@ -123,7 +123,7 @@ Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dap
   - Dibuka **1 jam sebelum** jam mulai shift dan ditutup **1 jam setelah** jam mulai shift, berlaku seragam untuk semua shift (Pagi, Mid, Sore, Pagi & Sore).
   - Selama belum memilih shift atau jika semua shift kantor tutup (`allShiftsClosed`) atau shift terpilih di luar jam (`isCheckInClosed`), tombol submit berwarna abu-abu terkunci (`.absen-submit-btn--locked`) dan dinonaktifkan.
   - Opsi pada dropdown shift yang di luar jam ditandai `· Tutup` atau `· Belum buka` (tetap dapat dipilih agar user melihat jam buka/tutupnya).
-  - Status Check-in QR saat ini tercatat sebagai `'Hadir'` selama jendela check-in aktif.
+  - Status Check-in QR ditentukan server: `'Hadir'` bila check-in paling lambat pada jam mulai shift, `'Terlambat'` bila masih dalam jendela check-in setelah jam mulai. Validasi shift, GPS/geofence (fail-closed), akurasi GPS, device binding, dan waktu WITA dilakukan atomik oleh RPC `public.submit_qr_attendance`.
 - **Check-out (`CHECKOUT_EARLY_TOLERANCE_MINUTES = 20`):**
   - Tombol Check-out terkunci (`.absen-checkout-btn--locked`) hingga **20 menit sebelum** jam selesai shift (`checkoutTime`), lalu terbuka hingga pukul `23:59`.
 - Karyawan yang sudah Check-in di satu kantor pada hari yang sama tidak boleh Check-in/Check-out dari QR kantor berbeda.
@@ -131,14 +131,14 @@ Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dap
 ### C. Keamanan Lapis 1 — GPS Geofencing per Kantor
 - Kolom di `public.offices`: `latitude`, `longitude`, `radius_meters` (rentang valid `10–5000` meter, default rekomendasi `75` m saat mengisi lewat tombol **"Ambil Lokasi Saya"** di `OfficeLocationModal.jsx`).
 - Pengaturan koordinat & radius dilakukan oleh Manajer/HR di menu **Persetujuan → Lokasi Kantor**, **tidak** mengubah isi URL QR code yang sudah dicetak (`?office=<id>`).
-- Jika koordinat & radius kantor terisi, check-in maupun check-out mewajibkan posisi GPS berada di dalam radius kantor (`verifyOfficeGeofenceInDb` & `evaluateOfficeGeofence`).
+- Geofence bersifat **fail-closed** di server: kantor wajib memiliki `latitude`, `longitude`, dan `radius_meters`; bila belum diisi, check-in/check-out QR ditolak. Validasi jarak & akurasi GPS dilakukan di RPC `public.submit_qr_attendance` (client hanya pre-check UX via `evaluateOfficeGeofence`).
 
 ### D. Keamanan Lapis 2 — Device Binding & Izin Perangkat (`deviceUtils.js`)
 - HP/browser pertama karyawan saat membuka `/absen` otomatis didaftarkan ke `employees.trusted_device_id` via RPC `public.register_first_trusted_device` (indeks unik per `trusted_device_id`).
 - Jika akun dibuka di perangkat lain, atau perangkat tersebut sudah terdaftar ke akun karyawan lain (`mismatch` / `device_conflict`), akses absen diblokir (`renderDeviceBlockedStage`) dan karyawan hanya bisa mengajukan izin ganti perangkat ke `public.device_change_requests`.
 - Manajer/HR meninjau, menyetujui, atau menolak permintaan izin perangkat di halaman **Persetujuan** (`ApprovalsPage.jsx` & `ApprovalDetailModal.jsx`), tergabung bersama persetujuan cuti/izin.
 - **Aturan pesan keamanan:** Jangan pernah menampilkan tips atau kalimat di UI yang membocorkan celah atau cara mengakali sistem (mis. menyarankan incognito/clear storage).
-- **Keamanan HTTP & Edge Function:** `vercel.json` menerapkan header keamanan (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` dengan `geolocation=(self)`, `Strict-Transport-Security`, dan `Content-Security-Policy-Report-Only`). Edge Function `create-employee-account` membatasi CORS hanya ke origin produksi/preview Vercel proyek ini dan `localhost` (bukan `*`) serta mewajibkan `verify_jwt: true` dan `role = 'manager'`.
+- **Keamanan HTTP & Edge Function:** `vercel.json` menerapkan header keamanan (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` dengan `geolocation=(self)` dan `camera=(), microphone=()`, `Strict-Transport-Security` `max-age=63072000`, serta `Content-Security-Policy` enforcing yang mengizinkan Google Fonts dan Supabase HTTPS/WSS). Edge Function `create-employee-account` membatasi CORS ke origin produksi/preview Vercel proyek ini dan `localhost`/`127.0.0.1` (bukan `*`); env `ALLOWED_ORIGINS` (comma-separated) menjadi prioritas, dengan fallback ke allowlist produksi tersebut bila belum diset. Function wajib `verify_jwt: true` dan `role = 'manager'`.
 
 ### E. Keputusan UI/UX yang Sudah Final
 - **Layout navigasi:** Hanya memakai navigasi atas (`Topbar.jsx`); jangan mengembalikan sidebar kiri. Pada mobile, topbar tetap sticky menempel ke tepi atas.
@@ -156,6 +156,7 @@ Dokumen ini menjadi panduan utama bagi developer maupun AI coding agent agar dap
    - File migrasi baru di `supabase/migrations/YYYYMMDD_<nama_singkat>.sql` (idempoten, aman dijalankan di DB produksi yang sudah berisi data).
    - Disinkronkan ke `supabase/schema.sql` agar setup proyek baru tetap lengkap dalam satu kali eksekusi.
 2. Ingat: kode lokal yang terhubung ke Supabase live akan membaca tabel live (`offices`, `office_shifts`, dll.). Pastikan migrasi SQL sudah dijalankan di Supabase SQL Editor saat mengetes fitur yang bergantung pada tabel/kolom/RPC baru.
+3. Urutan migrasi hardening setelah `20261216_cleanup_indexes.sql`: `20261217_security_hardening_p0.sql` (RLS ketat, `submit_qr_attendance`, geofence fail-closed) lalu `20261218_transactions_p1.sql` (`decide_leave_request` & `decide_device_change_request` atomik). RPC persetujuan hanya untuk `private.is_manager()` dan menolak keputusan ulang.
 
 ---
 

@@ -68,7 +68,7 @@ export default function AttendanceRecordModal({
       isOpen={isOpen}
       onClose={isSubmitting ? () => {} : onClose}
       title="Catat Absensi"
-      subtitle="Pilih karyawan, tanggal, waktu, dan status absensi untuk disimpan ke penyimpanan lokal."
+      subtitle="Pilih karyawan, tanggal, waktu, dan status absensi untuk disimpan ke database."
       footer={
         <>
           <button type="button" className="btn" onClick={onClose} disabled={isSubmitting}>
