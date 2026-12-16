@@ -2411,6 +2411,20 @@ html:has(.absen-shell) {
   margin-top: 4px;
 }
 
+.absen-submit-btn--locked,
+.absen-submit-btn--locked:disabled {
+  background: #e2e8f0;
+  color: #64748b;
+  border: 1px solid #cbd5e1;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.absen-submit-btn--locked:hover {
+  background: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
 .absen-stage {
   display: flex;
   flex-direction: column;

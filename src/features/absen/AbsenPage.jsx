@@ -16,6 +16,7 @@ import {
 import { getCurrentDeviceLabel, getOrCreateDeviceId } from './deviceUtils.js';
 import {
   formatTimeHHMM,
+  getCheckInAvailability,
   getCheckoutAvailability,
   getShiftByCode,
   getShiftsForOffice,
@@ -294,6 +295,17 @@ export default function AbsenPage({
       return;
     }
 
+    const latestCheckInWindow = getCheckInAvailability(
+      selectedShift,
+      new Date(),
+      office.id,
+      officeShifts
+    );
+    if (!latestCheckInWindow.canCheckIn) {
+      setActionError(latestCheckInWindow.message);
+      return;
+    }
+
     if (isGeofenceRequired) {
       const latestGeo =
         geoState.status === 'inside' && geoState.coords ? geoState : await checkOfficeLocation();
@@ -346,6 +358,18 @@ export default function AbsenPage({
       setActionError(
         'Perangkat ini belum disetujui untuk akun Anda. Ajukan izin ke Manajer/HR terlebih dahulu.'
       );
+      return;
+    }
+
+    const latestCheckoutWindow = getCheckoutAvailability(
+      getShiftByCode(todayRecord.officeId || office.id, todayRecord.shiftId, officeShifts) ||
+        todayRecord.shiftId,
+      new Date(),
+      todayRecord.officeId || office.id,
+      officeShifts
+    );
+    if (!latestCheckoutWindow.canCheckout) {
+      setActionError(latestCheckoutWindow.message);
       return;
     }
 
@@ -705,59 +729,99 @@ export default function AbsenPage({
     );
   };
 
-  const renderCheckInForm = () => (
-    <form className="absen-form" onSubmit={handleSubmitCheckIn} noValidate>
-      <div className="absen-summary-box" style={{ marginBottom: '14px' }}>
-        <div className="absen-summary-row">
-          <span>Nama Karyawan</span>
-          <strong>{currentEmployee.name}</strong>
-        </div>
-        <div className="absen-summary-row">
-          <span>Divisi</span>
-          <strong>{currentEmployee.division}</strong>
-        </div>
-      </div>
+  const renderCheckInForm = () => {
+    const selectedShiftObj =
+      office && shiftCode ? getShiftByCode(office.id, shiftCode, officeShifts) : null;
+    const checkInAvailability = selectedShiftObj
+      ? getCheckInAvailability(selectedShiftObj, now, office.id, officeShifts)
+      : null;
+    const isCheckInClosed = Boolean(checkInAvailability && !checkInAvailability.canCheckIn);
+    const isCheckInLocked =
+      isCheckInClosed || (isGeofenceRequired && geoState.status !== 'inside');
 
-      <div className="form-field">
-        <label htmlFor="absen-shift-select">Shift ({office.name}) *</label>
-        <select
-          id="absen-shift-select"
-          value={shiftCode}
-          onChange={(e) => {
-            setShiftCode(e.target.value);
-            setErrors((prev) => ({ ...prev, shiftCode: undefined }));
-          }}
-        >
-          <option value="">Pilih shift...</option>
-          {availableShifts.map((shift) => (
-            <option key={shift.id} value={shift.id}>
-              {shift.label}
-            </option>
+    return (
+      <form className="absen-form" onSubmit={handleSubmitCheckIn} noValidate>
+        <div className="absen-summary-box" style={{ marginBottom: '14px' }}>
+          <div className="absen-summary-row">
+            <span>Nama Karyawan</span>
+            <strong>{currentEmployee.name}</strong>
+          </div>
+          <div className="absen-summary-row">
+            <span>Divisi</span>
+            <strong>{currentEmployee.division}</strong>
+          </div>
+        </div>
+
+        <div className="form-field">
+          <label htmlFor="absen-shift-select">Shift ({office.name}) *</label>
+          <select
+            id="absen-shift-select"
+            value={shiftCode}
+            onChange={(e) => {
+              setShiftCode(e.target.value);
+              setErrors((prev) => ({ ...prev, shiftCode: undefined }));
+              setActionError('');
+            }}
+          >
+            <option value="">Pilih shift...</option>
+            {availableShifts.map((shift) => (
+              <option key={shift.id} value={shift.id}>
+                {shift.label}
+              </option>
+            ))}
+          </select>
+          {errors.shiftCode && <div className="field-error">{errors.shiftCode}</div>}
+        </div>
+
+        {checkInAvailability &&
+          (isCheckInClosed ? (
+            <div className="absen-error-banner" style={{ marginBottom: '12px' }} role="alert">
+              <ClockIcon />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h2>
+                  {checkInAvailability.reason === 'too_early'
+                    ? 'Waktu Check-in Belum Dibuka'
+                    : 'Batas Waktu Check-in Sudah Tutup'}
+                </h2>
+                <p>{checkInAvailability.message}</p>
+              </div>
+            </div>
+          ) : (
+            <p
+              className="absen-checkout-status"
+              style={{ marginBottom: '12px' }}
+              role="status"
+              aria-live="polite"
+            >
+              {checkInAvailability.message}
+            </p>
           ))}
-        </select>
-        {errors.shiftCode && <div className="field-error">{errors.shiftCode}</div>}
-      </div>
 
-      {renderGeofenceStatus()}
+        {renderGeofenceStatus()}
 
-      {actionError && (
-        <div className="field-error" style={{ marginTop: '10px', marginBottom: '4px' }}>
-          {actionError}
-        </div>
-      )}
+        {actionError && (
+          <div className="field-error" style={{ marginTop: '10px', marginBottom: '4px' }}>
+            {actionError}
+          </div>
+        )}
 
-      <button
-        type="submit"
-        style={{ marginTop: '12px' }}
-        className={`btn btn-primary absen-submit-btn${submittingAction ? ' btn--loading' : ''}`}
-        disabled={
-          submittingAction || (isGeofenceRequired && geoState.status !== 'inside')
-        }
-      >
-        {submittingAction ? 'Menyimpan...' : 'Check-in'}
-      </button>
-    </form>
-  );
+        <button
+          type="submit"
+          style={{ marginTop: '12px' }}
+          className={`btn absen-submit-btn ${
+            isCheckInLocked ? 'absen-submit-btn--locked' : 'btn-primary'
+          }${submittingAction ? ' btn--loading' : ''}`}
+          disabled={submittingAction || isCheckInLocked}
+        >
+          {submittingAction
+            ? 'Menyimpan...'
+            : isCheckInClosed
+              ? 'Check-in (Terkunci)'
+              : 'Check-in'}
+        </button>
+      </form>
+    );
+  };
 
   const renderCheckoutStage = () => {
     const targetOfficeId = todayRecord.officeId || office.id;

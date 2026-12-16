@@ -536,6 +536,7 @@ on conflict (id) do update set name = excluded.name;
 insert into public.office_shifts (office_id, shift_code, label, start_time, end_time, sort_order) values
   ('tanah-lot-1', 'pagi', 'Pagi (08.00–16.00)', '08:00', '16:00', 1),
   ('tanah-lot-1', 'sore', 'Sore (11.00–19.00)', '11:00', '19:00', 3),
+  ('tanah-lot-1', 'pagi-sore', 'Pagi dan Sore (08.00–19.00)', '08:00', '19:00', 4),
   ('tanah-lot-2', 'sore', 'Sore (11.00–16.00)', '11:00', '16:00', 3),
   ('sanur', 'pagi', 'Pagi (07.00–15.00)', '07:00', '15:00', 1),
   ('tanjung-benoa', 'pagi', 'Pagi (08.00–16.00)', '08:00', '16:00', 1),

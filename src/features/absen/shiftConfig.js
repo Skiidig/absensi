@@ -1,3 +1,7 @@
+export const CHECKIN_OPEN_BEFORE_MINUTES = 60;
+export const CHECKIN_CLOSE_AFTER_MINUTES = 60;
+export const CHECKOUT_EARLY_TOLERANCE_MINUTES = 20;
+
 export const OFFICE_LIST = [
   { id: 'tanah-lot-1', name: 'Tanah Lot 1' },
   { id: 'tanah-lot-2', name: 'Tanah Lot 2' },
@@ -11,6 +15,13 @@ export const OFFICE_SHIFTS_BY_OFFICE = {
   'tanah-lot-1': [
     { id: 'pagi', code: 'pagi', label: 'Pagi (08.00–16.00)', startTime: '08:00', checkoutTime: '16:00' },
     { id: 'sore', code: 'sore', label: 'Sore (11.00–19.00)', startTime: '11:00', checkoutTime: '19:00' },
+    {
+      id: 'pagi-sore',
+      code: 'pagi-sore',
+      label: 'Pagi dan Sore (08.00–19.00)',
+      startTime: '08:00',
+      checkoutTime: '19:00',
+    },
   ],
   'tanah-lot-2': [
     { id: 'sore', code: 'sore', label: 'Sore (11.00–16.00)', startTime: '11:00', checkoutTime: '16:00' },
@@ -115,6 +126,78 @@ export function formatTimeHHMM(dateObj = new Date()) {
   return `${h}:${m}`;
 }
 
+function formatMinutesHHMM(totalMinutes) {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
+  const h = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const m = String(clamped % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function formatMinutesDisplay(totalMinutes) {
+  return formatMinutesHHMM(totalMinutes).replace(':', '.');
+}
+
+export function getCheckInAvailability(
+  shiftOrCode,
+  nowDate = new Date(),
+  officeId = null,
+  dbShifts = []
+) {
+  const shift =
+    shiftOrCode && typeof shiftOrCode === 'object'
+      ? shiftOrCode
+      : getShiftByCode(officeId, shiftOrCode, dbShifts);
+
+  if (!shift || !shift.startTime) {
+    return {
+      canCheckIn: false,
+      reason: 'schedule_pending',
+      openTime: null,
+      closeTime: null,
+      message: 'Jadwal check-in untuk shift ini tidak tersedia.',
+    };
+  }
+
+  const [startH, startM] = String(shift.startTime).split(':').map(Number);
+  const startMinutes = startH * 60 + startM;
+  const openMinutes = Math.max(0, startMinutes - CHECKIN_OPEN_BEFORE_MINUTES);
+  const closeMinutes = Math.min(23 * 60 + 59, startMinutes + CHECKIN_CLOSE_AFTER_MINUTES);
+  const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+
+  const openTime = formatMinutesHHMM(openMinutes);
+  const closeTime = formatMinutesHHMM(closeMinutes);
+  const openDisplay = formatMinutesDisplay(openMinutes);
+  const closeDisplay = formatMinutesDisplay(closeMinutes);
+
+  if (nowMinutes < openMinutes) {
+    return {
+      canCheckIn: false,
+      reason: 'too_early',
+      openTime,
+      closeTime,
+      message: `Check-in shift ini baru dibuka pukul ${openDisplay} (batas tutup pukul ${closeDisplay}).`,
+    };
+  }
+
+  if (nowMinutes > closeMinutes) {
+    return {
+      canCheckIn: false,
+      reason: 'closed',
+      openTime,
+      closeTime,
+      message: `Batas waktu check-in shift ini sudah tutup pukul ${closeDisplay} (maksimal 1 jam setelah jam mulai). Hubungi Manajer/HR bila perlu pencatatan manual.`,
+    };
+  }
+
+  return {
+    canCheckIn: true,
+    reason: 'ready',
+    openTime,
+    closeTime,
+    message: `Jendela check-in aktif hingga pukul ${closeDisplay}.`,
+  };
+}
+
 export function getCheckoutAvailability(shiftOrCode, nowDate = new Date(), officeId = null, dbShifts = []) {
   const shift =
     shiftOrCode && typeof shiftOrCode === 'object'
@@ -126,20 +209,26 @@ export function getCheckoutAvailability(shiftOrCode, nowDate = new Date(), offic
       canCheckout: false,
       reason: 'schedule_pending',
       checkoutTime: null,
+      unlockTime: null,
       message: 'Jadwal check-out untuk shift ini tidak tersedia.',
     };
   }
 
-  const [targetH, targetM] = shift.checkoutTime.split(':').map(Number);
+  const [targetH, targetM] = String(shift.checkoutTime).split(':').map(Number);
   const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
   const targetMinutes = targetH * 60 + targetM;
+  const unlockMinutes = Math.max(0, targetMinutes - CHECKOUT_EARLY_TOLERANCE_MINUTES);
+  const unlockTime = formatMinutesHHMM(unlockMinutes);
+  const unlockDisplay = formatMinutesDisplay(unlockMinutes);
+  const targetDisplay = String(shift.checkoutTime).slice(0, 5).replace(':', '.');
 
-  if (nowMinutes >= targetMinutes) {
+  if (nowMinutes >= unlockMinutes) {
     return {
       canCheckout: true,
       reason: 'ready',
       checkoutTime: shift.checkoutTime,
-      message: 'Waktu check-out telah tiba. Silakan tekan tombol Check-out.',
+      unlockTime,
+      message: `Check-out sudah tersedia sejak pukul ${unlockDisplay} (toleransi ${CHECKOUT_EARLY_TOLERANCE_MINUTES} menit sebelum pukul ${targetDisplay}).`,
     };
   }
 
@@ -147,6 +236,7 @@ export function getCheckoutAvailability(shiftOrCode, nowDate = new Date(), offic
     canCheckout: false,
     reason: 'locked_until_time',
     checkoutTime: shift.checkoutTime,
-    message: `Tombol Check-out terkunci sampai pukul ${shift.checkoutTime.replace(':', '.')}.`,
+    unlockTime,
+    message: `Tombol Check-out terkunci sampai pukul ${unlockDisplay} (${CHECKOUT_EARLY_TOLERANCE_MINUTES} menit sebelum pukul ${targetDisplay}).`,
   };
 }
