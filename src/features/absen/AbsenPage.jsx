@@ -730,14 +730,51 @@ export default function AbsenPage({
   };
 
   const renderCheckInForm = () => {
+    const shiftAvailabilities = availableShifts.map((shift) => ({
+      shift,
+      availability: getCheckInAvailability(shift, now, office.id, officeShifts),
+    }));
+    const hasAnyOpenShift = shiftAvailabilities.some((item) => item.availability.canCheckIn);
+    const allShiftsClosed = availableShifts.length > 0 && !hasAnyOpenShift;
+
     const selectedShiftObj =
       office && shiftCode ? getShiftByCode(office.id, shiftCode, officeShifts) : null;
     const checkInAvailability = selectedShiftObj
       ? getCheckInAvailability(selectedShiftObj, now, office.id, officeShifts)
       : null;
     const isCheckInClosed = Boolean(checkInAvailability && !checkInAvailability.canCheckIn);
+    const isWindowLocked = isCheckInClosed || allShiftsClosed;
     const isCheckInLocked =
-      isCheckInClosed || (isGeofenceRequired && geoState.status !== 'inside');
+      isWindowLocked || !selectedShiftObj || (isGeofenceRequired && geoState.status !== 'inside');
+
+    let officeClosedBanner = null;
+    if (allShiftsClosed && !selectedShiftObj) {
+      const tooEarlyItems = shiftAvailabilities.filter(
+        (item) => item.availability.reason === 'too_early' && item.availability.openTime
+      );
+      const nextOpenTime =
+        tooEarlyItems
+          .map((item) => item.availability.openTime)
+          .sort()[0]
+          ?.replace(':', '.') || null;
+
+      if (tooEarlyItems.length === shiftAvailabilities.length && nextOpenTime) {
+        officeClosedBanner = {
+          title: 'Waktu Check-in Belum Dibuka',
+          message: `Belum ada shift yang membuka check-in saat ini. Check-in paling awal dibuka pukul ${nextOpenTime}.`,
+        };
+      } else if (tooEarlyItems.length > 0 && nextOpenTime) {
+        officeClosedBanner = {
+          title: 'Di Luar Jam Check-in',
+          message: `Tidak ada shift yang sedang membuka check-in saat ini. Shift berikutnya dibuka pukul ${nextOpenTime}.`,
+        };
+      } else {
+        officeClosedBanner = {
+          title: 'Batas Waktu Check-in Sudah Tutup',
+          message: `Semua shift di ${office.name} sudah melewati batas waktu check-in hari ini (maksimal 1 jam setelah jam mulai). Hubungi Manajer/HR bila perlu pencatatan manual.`,
+        };
+      }
+    }
 
     return (
       <form className="absen-form" onSubmit={handleSubmitCheckIn} noValidate>
@@ -764,17 +801,24 @@ export default function AbsenPage({
             }}
           >
             <option value="">Pilih shift...</option>
-            {availableShifts.map((shift) => (
-              <option key={shift.id} value={shift.id}>
-                {shift.label}
-              </option>
-            ))}
+            {shiftAvailabilities.map(({ shift, availability }) => {
+              const statusSuffix = availability.canCheckIn
+                ? ''
+                : availability.reason === 'too_early'
+                  ? ' · Belum buka'
+                  : ' · Tutup';
+              return (
+                <option key={shift.id} value={shift.id}>
+                  {`${shift.label}${statusSuffix}`}
+                </option>
+              );
+            })}
           </select>
           {errors.shiftCode && <div className="field-error">{errors.shiftCode}</div>}
         </div>
 
-        {checkInAvailability &&
-          (isCheckInClosed ? (
+        {checkInAvailability ? (
+          isCheckInClosed ? (
             <div className="absen-error-banner" style={{ marginBottom: '12px' }} role="alert">
               <ClockIcon />
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -795,7 +839,18 @@ export default function AbsenPage({
             >
               {checkInAvailability.message}
             </p>
-          ))}
+          )
+        ) : (
+          officeClosedBanner && (
+            <div className="absen-error-banner" style={{ marginBottom: '12px' }} role="alert">
+              <ClockIcon />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h2>{officeClosedBanner.title}</h2>
+                <p>{officeClosedBanner.message}</p>
+              </div>
+            </div>
+          )
+        )}
 
         {renderGeofenceStatus()}
 
@@ -815,7 +870,7 @@ export default function AbsenPage({
         >
           {submittingAction
             ? 'Menyimpan...'
-            : isCheckInClosed
+            : isWindowLocked
               ? 'Check-in (Terkunci)'
               : 'Check-in'}
         </button>
