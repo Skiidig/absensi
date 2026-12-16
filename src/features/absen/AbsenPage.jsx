@@ -240,10 +240,32 @@ export default function AbsenPage({
     }
   };
 
+  const handleRetryDeviceVerification = async () => {
+    if (!onVerifyDevice) return;
+    setDeviceState((prev) => ({ ...prev, status: 'checking', errorMessage: '' }));
+    try {
+      const res = await onVerifyDevice({ deviceId, deviceLabel });
+      setDeviceState({
+        status: res?.status || 'error',
+        trustedDeviceLabel: res?.trustedDeviceLabel || '',
+        conflictEmployeeId: res?.conflictEmployeeId || null,
+        conflictEmployeeName: res?.conflictEmployeeName || '',
+        errorMessage: res ? '' : 'Verifikasi perangkat tidak tersedia.',
+      });
+    } catch (err) {
+      setDeviceState({
+        status: 'error',
+        trustedDeviceLabel: '',
+        conflictEmployeeId: null,
+        conflictEmployeeName: '',
+        errorMessage:
+          err?.message || 'Gagal memverifikasi perangkat. Periksa koneksi lalu coba lagi.',
+      });
+    }
+  };
+
   const isDeviceBlocked =
-    deviceState.status === 'mismatch' ||
-    deviceState.status === 'device_conflict' ||
-    deviceState.status === 'error';
+    deviceState.status === 'mismatch' || deviceState.status === 'device_conflict';
 
   useEffect(() => {
     if (
@@ -559,16 +581,12 @@ export default function AbsenPage({
         <div className="absen-error-banner" role="alert">
           <div>
             <h2>
-              {deviceState.status === 'error'
-                ? 'Verifikasi Perangkat Gagal'
-                : isConflict
-                  ? 'Peringatan: Perangkat Sudah Terdaftar'
-                  : 'Peringatan: Perangkat Baru Terdeteksi'}
+              {isConflict
+                ? 'Peringatan: Perangkat Sudah Terdaftar'
+                : 'Peringatan: Perangkat Baru Terdeteksi'}
             </h2>
             <p>
-              {deviceState.status === 'error' ? (
-                deviceState.errorMessage
-              ) : isConflict ? (
+              {isConflict ? (
                 <>
                   Perangkat ini (<strong>{deviceLabel}</strong>) sudah terdaftar untuk akun{' '}
                   <strong>{deviceState.conflictEmployeeName}</strong>. Anda tidak bisa menggunakan
@@ -601,7 +619,7 @@ export default function AbsenPage({
           </div>
         </div>
 
-        {deviceState.status === 'error' ? null : isPendingApproval ? (
+        {isPendingApproval ? (
           <div className="absen-summary-box">
             <div className="absen-stage-header" style={{ marginBottom: '4px' }}>
               <strong style={{ fontSize: '14px', color: 'var(--text-primary)' }}>
@@ -661,6 +679,44 @@ export default function AbsenPage({
       </div>
     );
   };
+
+  const renderDeviceErrorStage = () => (
+    <div className="absen-stage">
+      <div className="absen-error-banner" role="alert">
+        <div>
+          <h2>Verifikasi Perangkat Gagal</h2>
+          <p>
+            {deviceState.errorMessage ||
+              'Gagal memverifikasi perangkat. Periksa koneksi internet lalu coba lagi.'}
+          </p>
+        </div>
+      </div>
+
+      <div className="absen-summary-box">
+        <div className="absen-summary-row">
+          <span>Nama Karyawan</span>
+          <strong>{currentEmployee.name}</strong>
+        </div>
+        <div className="absen-summary-row">
+          <span>Perangkat Saat Ini</span>
+          <strong>{deviceLabel}</strong>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="btn btn-primary absen-submit-btn"
+        style={{ marginTop: '12px' }}
+        onClick={handleRetryDeviceVerification}
+      >
+        Coba Lagi
+      </button>
+
+      <p className="absen-device-note">
+        Jika kendala berlanjut, hubungi Manajer/HR untuk bantuan pengecekan perangkat.
+      </p>
+    </div>
+  );
 
   const renderUnlinkedAccount = () => (
     <div className="absen-stage">
@@ -1109,15 +1165,17 @@ export default function AbsenPage({
               ? renderLoginPrompt()
               : !currentEmployee
                 ? renderUnlinkedAccount()
-                : isDeviceBlocked
-                  ? renderDeviceBlockedStage()
-                  : isDifferentOfficeToday
-                    ? renderOfficeMismatchError()
-                    : todayRecord && todayRecord.checkOutTime
-                      ? renderCompletedStage()
-                      : todayRecord
-                        ? renderCheckoutStage()
-                        : renderCheckInForm()}
+                : deviceState.status === 'error'
+                  ? renderDeviceErrorStage()
+                  : isDeviceBlocked
+                    ? renderDeviceBlockedStage()
+                    : isDifferentOfficeToday
+                      ? renderOfficeMismatchError()
+                      : todayRecord && todayRecord.checkOutTime
+                        ? renderCompletedStage()
+                        : todayRecord
+                          ? renderCheckoutStage()
+                          : renderCheckInForm()}
 
         {!isLoading && deviceState.status !== 'checking' && (
           <footer className="absen-footer">

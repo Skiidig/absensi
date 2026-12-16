@@ -11,6 +11,7 @@ import LeaveRequestModal from './LeaveRequestModal.jsx';
 
 export default function EmployeePage({
   employees,
+  offices = [],
   attendanceRecords,
   requests,
   onSaveEmployee,
@@ -258,6 +259,7 @@ export default function EmployeePage({
             setEditingEmployee(null);
           }}
           employee={editingEmployee}
+          offices={offices}
           onSaveEmployee={handleEmployeeSave}
         />
       )}

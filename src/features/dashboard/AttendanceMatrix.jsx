@@ -124,6 +124,31 @@ function StatusDoodleIcon({ code }) {
           />
         </svg>
       );
+    case 'late':
+      return (
+        <svg className="matrix-status-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.6" stroke="currentColor" strokeWidth="1.6" />
+          <path
+            d="M8 4.8V8L10.6 9.6"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'absent':
+      return (
+        <svg className="matrix-status-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.6" stroke="currentColor" strokeWidth="1.6" />
+          <path
+            d="M5.8 5.8L10.2 10.2M10.2 5.8L5.8 10.2"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
     case 'sick':
       return (
         <svg className="matrix-status-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -340,13 +365,16 @@ export default function AttendanceMatrix({
 
   const mobileDayCounts = mobileEmployeeRows.reduce(
     (acc, { status }) => {
-      if (status.code === 'present') acc.present += 1;
-      else if (status.code === 'off') acc.off += 1;
+      if (status.code === 'present' || status.code === 'late') {
+        acc.present += 1;
+        if (status.code === 'late') acc.late += 1;
+      } else if (status.code === 'off') acc.off += 1;
       else if (status.code === 'leave' || status.code === 'sick') acc.leaveSick += 1;
       else if (status.code === 'pending') acc.pending += 1;
+      else if (status.code === 'absent') acc.absent += 1;
       return acc;
     },
-    { present: 0, off: 0, leaveSick: 0, pending: 0 }
+    { present: 0, late: 0, off: 0, leaveSick: 0, pending: 0, absent: 0 }
   );
 
   const mobileDayHasStatus =
@@ -469,6 +497,9 @@ export default function AttendanceMatrix({
                 {mobileDayCounts.present > 0 && (
                   <span className="matrix-mobile-stat matrix-mobile-stat--present">
                     {mobileDayCounts.present} Hadir
+                    {mobileDayCounts.late > 0
+                      ? ` (termasuk ${mobileDayCounts.late} Terlambat)`
+                      : ''}
                   </span>
                 )}
                 {mobileDayCounts.off > 0 && (
@@ -481,14 +512,20 @@ export default function AttendanceMatrix({
                     {mobileDayCounts.leaveSick} Cuti/Sakit
                   </span>
                 )}
+                {mobileDayCounts.absent > 0 && (
+                  <span className="matrix-mobile-stat matrix-mobile-stat--sick">
+                    {mobileDayCounts.absent} Tidak Hadir
+                  </span>
+                )}
                 {mobileDayCounts.pending > 0 && (
                   <span className="matrix-mobile-stat matrix-mobile-stat--pending">
-                    {mobileDayCounts.pending} Menunggu/Terlambat
+                    {mobileDayCounts.pending} Menunggu
                   </span>
                 )}
                 {mobileDayCounts.present === 0 &&
                   mobileDayCounts.off === 0 &&
                   mobileDayCounts.leaveSick === 0 &&
+                  mobileDayCounts.absent === 0 &&
                   mobileDayCounts.pending === 0 && (
                     <span className="matrix-mobile-stat matrix-mobile-stat--empty">
                       Belum ada catatan
@@ -633,7 +670,11 @@ export default function AttendanceMatrix({
       <div className="matrix-legend" aria-label="Keterangan status">
         <span className="legend-item">
           <span className="matrix-legend-swatch matrix-legend-swatch--present" aria-hidden="true" />
-          <span>Hadir</span>
+          <span>Hadir (termasuk Terlambat)</span>
+        </span>
+        <span className="legend-item">
+          <span className="matrix-legend-swatch matrix-legend-swatch--late" aria-hidden="true" />
+          <span>Terlambat</span>
         </span>
         <span className="legend-item">
           <span className="matrix-legend-swatch matrix-legend-swatch--off" aria-hidden="true" />
@@ -644,12 +685,16 @@ export default function AttendanceMatrix({
           <span>Cuti / Izin</span>
         </span>
         <span className="legend-item">
-          <span className="matrix-legend-swatch matrix-legend-swatch--pending" aria-hidden="true" />
-          <span>Menunggu / Terlambat</span>
+          <span className="matrix-legend-swatch matrix-legend-swatch--sick" aria-hidden="true" />
+          <span>Sakit</span>
         </span>
         <span className="legend-item">
-          <span className="matrix-legend-swatch matrix-legend-swatch--sick" aria-hidden="true" />
-          <span>Sakit / Tidak Hadir</span>
+          <span className="matrix-legend-swatch matrix-legend-swatch--absent" aria-hidden="true" />
+          <span>Tidak Hadir</span>
+        </span>
+        <span className="legend-item">
+          <span className="matrix-legend-swatch matrix-legend-swatch--pending" aria-hidden="true" />
+          <span>Menunggu</span>
         </span>
         <span className="legend-item">
           <span className="matrix-legend-swatch matrix-legend-swatch--not-yet" aria-hidden="true" />

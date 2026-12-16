@@ -1,85 +1,3 @@
-import {
-  INITIAL_ATTENDANCE_RECORDS,
-  INITIAL_EMPLOYEES,
-  INITIAL_LEAVE_REQUESTS,
-  INITIAL_ONBOARDING_TASKS,
-} from '../data/mockData.js';
-
-const STORAGE_KEYS = {
-  employees: 'gsu_absensi_employees_v1',
-  attendance: 'gsu_absensi_records_v1',
-  requests: 'gsu_absensi_leave_requests_v1',
-  onboarding: 'gsu_absensi_onboarding_v1',
-  rememberedEmployeeName: 'gsu_absensi_remembered_name_v1',
-};
-
-function readStorageArray(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStorageArray(key, data) {
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch {
-    // Abaikan error kuota penyimpanan lokal browser
-  }
-}
-
-export function loadEmployees() {
-  return readStorageArray(STORAGE_KEYS.employees, INITIAL_EMPLOYEES);
-}
-
-export function saveEmployees(employees) {
-  writeStorageArray(STORAGE_KEYS.employees, employees);
-}
-
-export function loadAttendanceRecords() {
-  return readStorageArray(STORAGE_KEYS.attendance, INITIAL_ATTENDANCE_RECORDS);
-}
-
-export function saveAttendanceRecords(records) {
-  writeStorageArray(STORAGE_KEYS.attendance, records);
-}
-
-export function loadLeaveRequests() {
-  return readStorageArray(STORAGE_KEYS.requests, INITIAL_LEAVE_REQUESTS);
-}
-
-export function saveLeaveRequests(requests) {
-  writeStorageArray(STORAGE_KEYS.requests, requests);
-}
-
-export function loadOnboardingTasks() {
-  return readStorageArray(STORAGE_KEYS.onboarding, INITIAL_ONBOARDING_TASKS);
-}
-
-export function saveOnboardingTasks(tasks) {
-  writeStorageArray(STORAGE_KEYS.onboarding, tasks);
-}
-
-export function loadRememberedEmployeeName() {
-  try {
-    return localStorage.getItem(STORAGE_KEYS.rememberedEmployeeName) || '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveRememberedEmployeeName(name) {
-  try {
-    localStorage.setItem(STORAGE_KEYS.rememberedEmployeeName, String(name || '').trim());
-  } catch {
-    // Abaikan error kuota penyimpanan lokal browser
-  }
-}
-
 export function parseIsoDate(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -183,14 +101,9 @@ export function getEmployeeDayStatus(
 ) {
   const dateObj = parseIsoDate(dateIso);
   const weekday = dateObj.getDay();
-  const normalizedEmpName = String(employee.name || '').trim().toLowerCase();
 
   const record = attendanceRecords.find(
-    (item) =>
-      item.date === dateIso &&
-      (item.employeeId === employee.id ||
-        (normalizedEmpName &&
-          String(item.employeeName || '').trim().toLowerCase() === normalizedEmpName))
+    (item) => item.date === dateIso && item.employeeId === employee.id
   );
 
   if (record) {
@@ -204,7 +117,7 @@ export function getEmployeeDayStatus(
 
     if (record.status === 'Terlambat') {
       return {
-        code: 'pending',
+        code: 'late',
         label: 'Terlambat',
         detail: '',
       };
@@ -228,7 +141,7 @@ export function getEmployeeDayStatus(
 
     if (record.status === 'Tidak Hadir') {
       return {
-        code: 'sick',
+        code: 'absent',
         label: 'Tidak Hadir',
         detail: 'Dicatat',
       };
@@ -321,7 +234,7 @@ export function getMonthlySummary(
       todayIso
     );
 
-    if (status.code === 'present' || status.label === 'Terlambat') presentDays += 1;
+    if (status.code === 'present' || status.code === 'late') presentDays += 1;
     if (status.code === 'off') offDays += 1;
     if (
       status.code === 'leave' &&

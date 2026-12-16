@@ -53,7 +53,7 @@ export default function EmployeeDashboardPage({
         undefined,
         todayIso
       );
-      if (status.code === 'present' || status.label === 'Terlambat') acc.present += 1;
+      if (status.code === 'present' || status.code === 'late') acc.present += 1;
       if (status.code === 'not-yet') acc.notYet += 1;
       return acc;
     },

@@ -16,6 +16,7 @@ export default function EmployeeFormModal({
   isOpen,
   onClose,
   employee = null,
+  offices = [],
   onSaveEmployee,
 }) {
   const isEditing = Boolean(employee);
@@ -37,6 +38,7 @@ export default function EmployeeFormModal({
   const [usedLeave, setUsedLeave] = useState(
     employee ? String(employee.usedLeave ?? 0) : '0'
   );
+  const [officeId, setOfficeId] = useState(employee?.officeId || '');
 
   const [createAccount, setCreateAccount] = useState(false);
   const [accountPassword, setAccountPassword] = useState('');
@@ -115,6 +117,7 @@ export default function EmployeeFormModal({
       offWeekdays,
       leaveQuota: Math.max(0, Number(leaveQuota) || 0),
       usedLeave: Math.max(0, Number(usedLeave) || 0),
+      officeId: officeId || null,
     };
 
     if (!isEditing && createAccount) {
@@ -253,6 +256,22 @@ export default function EmployeeFormModal({
             }}
           />
           {errors.workSchedule && <div className="field-error">{errors.workSchedule}</div>}
+        </div>
+
+        <div className="form-field">
+          <label htmlFor="emp-office">Kantor Penempatan (Opsional)</label>
+          <select
+            id="emp-office"
+            value={officeId}
+            onChange={(e) => setOfficeId(e.target.value)}
+          >
+            <option value="">Belum ditentukan</option>
+            {offices.map((office) => (
+              <option key={office.id} value={office.id}>
+                {office.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="form-field">

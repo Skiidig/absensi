@@ -51,7 +51,7 @@ export default function DashboardPage({
         undefined,
         todayIso
       );
-      if (status.code === 'present' || status.label === 'Terlambat') acc.present += 1;
+      if (status.code === 'present' || status.code === 'late') acc.present += 1;
       if (status.code === 'not-yet') acc.notYet += 1;
       if (status.code === 'leave' || status.code === 'sick') acc.onLeave += 1;
       return acc;

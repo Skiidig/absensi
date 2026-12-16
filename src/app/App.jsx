@@ -778,6 +778,7 @@ export default function App() {
               {effectiveActivePage === 'employees' && (
                 <EmployeePage
                   employees={employees}
+                  offices={offices}
                   attendanceRecords={attendanceRecords}
                   requests={requests}
                   onSaveEmployee={handleSaveEmployee}
